@@ -13,7 +13,7 @@ internal data class SummaryCell(val label: String, val value: String, val elevat
 internal fun Report.periodLine() = "Период: ${Format.date(period.from)} — ${Format.date(period.to)}"
 
 internal fun Report.summary(): List<SummaryCell> {
-    val labels = listOf("Среднее утро", "Среднее день", "Среднее вечер")
+    val labels = listOf("Среднее за утро", "Среднее за день", "Среднее за вечер")
     val bySlot = TimeSlot.entries.mapIndexed { index, slot ->
         val value = averages[slot]?.let { "${it.systolic}/${it.diastolic}, п. ${it.pulse}" } ?: MISSING_VALUE
         SummaryCell(labels[index], value)
