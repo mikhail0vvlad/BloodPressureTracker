@@ -73,6 +73,16 @@ class OutboxTest {
         assertTrue(store.items.isEmpty())
     }
 
+    @Test fun repeatingAnOfflineDeleteKeepsItQueued() = runTest {
+        val queue = Outbox(repo, store, signedIn, backgroundScope)
+        queue.removeLocally(measurement.id)
+        queue.removeLocally(measurement.id)
+        assertEquals(listOf(OutboxItem(measurement.id, null)), store.items)
+        signedIn.value = true
+        runCurrent()
+        assertEquals(listOf(measurement.id), repo.deletes)
+    }
+
     @Test fun unacknowledgedWriteStaysOnDiskAndCanBeUndone() = runTest {
         signedIn.value = true
         val ack = CompletableDeferred<Unit>()

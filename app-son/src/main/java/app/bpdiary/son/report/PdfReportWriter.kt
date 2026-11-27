@@ -8,6 +8,7 @@ import android.graphics.pdf.PdfDocument
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
+import androidx.core.graphics.withTranslation
 import app.bpdiary.core.ui.Format
 import java.io.OutputStream
 
@@ -158,10 +159,7 @@ object PdfReportWriter {
             font(9f, false, Color.BLACK, Paint.Align.LEFT)
             val layout = StaticLayout.Builder.obtain(note, 0, note.length, paint, width)
                 .setIncludePad(false).setMaxLines(2).setEllipsize(TextUtils.TruncateAt.END).build()
-            canvas.save()
-            canvas.translate(left, center - layout.height / 2f)
-            layout.draw(canvas)
-            canvas.restore()
+            canvas.withTranslation(left, center - layout.height / 2f) { layout.draw(this) }
         }
 
         private fun text(

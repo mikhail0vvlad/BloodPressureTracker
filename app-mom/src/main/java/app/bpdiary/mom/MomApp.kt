@@ -34,7 +34,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.ZoneId
@@ -82,7 +82,10 @@ private fun MomEntry(application: MomApplication, services: MomServices, reminde
     val scope = rememberCoroutineScope()
     val vm = remember(services) {
         val remote = services.auth.signedIn.flatMapLatest { signedIn ->
-            if (signedIn) services.repo.observeLatest().catch { emit(null) } else flowOf(null)
+            val latest = if (signedIn) services.repo.observeLatest() else flow {
+                emit(services.repo.cachedLatest())
+            }
+            latest.catch { emit(null) }
         }
         val latest = combine(remote, services.outbox.loadedPending) { last, pending ->
             (pending + listOfNotNull(last)).maxByOrNull(Measurement::takenAt)

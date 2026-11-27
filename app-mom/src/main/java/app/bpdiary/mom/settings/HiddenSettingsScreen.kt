@@ -47,6 +47,7 @@ fun HiddenSettingsScreen(
     val times by settings.reminderTimes.collectAsState(defaultReminderTimes)
     val signedIn by services.auth.signedIn.collectAsState()
     val pending by services.outbox.pendingCount.collectAsState()
+    val needsSignIn by services.outbox.needsSignIn.collectAsState()
     var login by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
@@ -82,7 +83,11 @@ fun HiddenSettingsScreen(
                 }
             }
             TextButton(onClick = onOpenPermissions) { Text("Разрешения для напоминаний") }
-            Text(if (signedIn) "Вход выполнен" else "Не выполнен вход — записи копятся на телефоне: $pending")
+            Text(when {
+                !signedIn -> "Не выполнен вход — записи копятся на телефоне: $pending"
+                needsSignIn -> "Не удалось подтвердить доступ к базе. Выйдите и снова войдите в семейный аккаунт."
+                else -> "Вход выполнен"
+            })
             if (signedIn && pending > 0) Text("Ожидают отправки: $pending")
             if (signedIn) {
                 Button(enabled = !busy, onClick = {

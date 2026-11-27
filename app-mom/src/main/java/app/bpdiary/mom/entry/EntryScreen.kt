@@ -15,6 +15,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +34,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 @Composable
 fun EntryScreen(state: EntryState, vm: EntryViewModel, onOpenSettings: () -> Unit) {
     val openSettings by rememberUpdatedState(onOpenSettings)
+    val wheelsScrolling = remember { mutableStateListOf(false, false, false) }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 24.dp),
         verticalArrangement = Arrangement.SpaceEvenly,
@@ -63,15 +66,21 @@ fun EntryScreen(state: EntryState, vm: EntryViewModel, onOpenSettings: () -> Uni
             Modifier.fillMaxWidth().padding(vertical = 24.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            WheelPicker(Ranges.SYSTOLIC, state.reading.systolic, vm::setSystolic, "Верхнее", Modifier.weight(1f))
-            WheelPicker(Ranges.DIASTOLIC, state.reading.diastolic, vm::setDiastolic, "Нижнее", Modifier.weight(1f))
-            WheelPicker(Ranges.PULSE, state.reading.pulse, vm::setPulse, "Пульс", Modifier.weight(1f))
+            WheelPicker(Ranges.SYSTOLIC, state.reading.systolic, vm::setSystolic, "Верхнее", Modifier.weight(1f)) {
+                wheelsScrolling[0] = it
+            }
+            WheelPicker(Ranges.DIASTOLIC, state.reading.diastolic, vm::setDiastolic, "Нижнее", Modifier.weight(1f)) {
+                wheelsScrolling[1] = it
+            }
+            WheelPicker(Ranges.PULSE, state.reading.pulse, vm::setPulse, "Пульс", Modifier.weight(1f)) {
+                wheelsScrolling[2] = it
+            }
         }
         if (state.localError) {
             Text("Не получилось сохранить на телефоне. Попробуйте ещё раз.", fontSize = 22.sp)
         }
         Button(
-            enabled = !state.busy,
+            enabled = !state.busy && wheelsScrolling.none { it },
             onClick = vm::save,
             modifier = Modifier.fillMaxWidth().heightIn(min = 80.dp),
         ) {

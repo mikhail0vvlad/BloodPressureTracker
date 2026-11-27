@@ -44,6 +44,7 @@ fun SetupScreen(auth: AuthRepository, onDone: () -> Unit) {
     val context = LocalContext.current
     val signedIn by auth.signedIn.collectAsState()
     var login by rememberSaveable { mutableStateOf(false) }
+    var notificationPermissionRequested by rememberSaveable { mutableStateOf(false) }
     var permissionState by remember { mutableStateOf(permissions(context)) }
     val systemSettings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         permissionState = permissions(context)
@@ -75,13 +76,14 @@ fun SetupScreen(auth: AuthRepository, onDone: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text("Настройка дневника", style = MaterialTheme.typography.headlineMedium)
-        SetupStep("Семейный аккаунт", "Войдите, чтобы замеры появились на втором телефоне.", signedIn) {
+        SetupStep("Семейный аккаунт", "Войдите, чтобы замеры появились на втором телефоне.", signedIn, "Войти") {
             login = true
         }
         SetupStep("Уведомления", "Разрешите показывать напоминания о замерах.", permissionState.notifications) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            if (!notificationPermissionRequested && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
             ) {
+                notificationPermissionRequested = true
                 requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
             } else {
                 openSettings(
@@ -91,7 +93,9 @@ fun SetupScreen(auth: AuthRepository, onDone: () -> Unit) {
             }
         }
         SetupStep("Точное время", "Разрешите отправлять напоминания в выбранное время.", permissionState.exactAlarms) {
-            openSettings(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, appUri), Intent(Settings.ACTION_SETTINGS))
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                openSettings(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, appUri), Intent(Settings.ACTION_SETTINGS))
+            }
         }
         SetupStep(
             "Работа в фоне",
@@ -108,12 +112,12 @@ fun SetupScreen(auth: AuthRepository, onDone: () -> Unit) {
 }
 
 @Composable
-private fun SetupStep(title: String, detail: String, done: Boolean, onOpen: () -> Unit) {
+private fun SetupStep(title: String, detail: String, done: Boolean, action: String = "Открыть", onOpen: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(if (done) "✓  $title" else title, style = MaterialTheme.typography.titleMedium)
         if (!done) {
             Text(detail)
-            OutlinedButton(onClick = onOpen) { Text(if (title == "Семейный аккаунт") "Войти" else "Открыть") }
+            OutlinedButton(onClick = onOpen) { Text(action) }
         }
     }
 }

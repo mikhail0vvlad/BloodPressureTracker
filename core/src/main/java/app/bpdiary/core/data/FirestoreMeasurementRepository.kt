@@ -60,6 +60,9 @@ class FirestoreMeasurementRepository(
 
     override fun observeLatest(): Flow<Measurement?> = observe(newestFirst.limit(1)).map { it.firstOrNull() }
 
+    suspend fun cachedLatest(): Measurement? =
+        newestFirst.limit(1).get(Source.CACHE).await().measurements().firstOrNull()
+
     override suspend fun cachedBetween(from: Instant, to: Instant): List<Measurement> =
         collection.whereGreaterThanOrEqualTo("takenAt", Date.from(from))
             .whereLessThan("takenAt", Date.from(to))

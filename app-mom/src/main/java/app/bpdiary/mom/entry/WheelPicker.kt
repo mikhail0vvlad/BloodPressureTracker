@@ -41,10 +41,12 @@ fun WheelPicker(
     onValueChange: (Int) -> Unit,
     label: String,
     modifier: Modifier = Modifier,
+    onScrollingChange: (Boolean) -> Unit = {},
 ) {
     val rowHeight = 62.dp
     val list = rememberLazyListState(initialFirstVisibleItemIndex = value - range.first)
     val onChange by rememberUpdatedState(onValueChange)
+    val onScroll by rememberUpdatedState(onScrollingChange)
     val center by remember {
         derivedStateOf {
             val layout = list.layoutInfo
@@ -60,6 +62,7 @@ fun WheelPicker(
     LaunchedEffect(list, range) {
         snapshotFlow { list.isScrollInProgress }.drop(1).collect { scrolling ->
             if (!scrolling) center?.let { onChange(range.first + it) }
+            onScroll(scrolling)
         }
     }
 
