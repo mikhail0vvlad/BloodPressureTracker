@@ -3,6 +3,21 @@ package app.bpdiary.mom.settings
 import android.app.TimePickerDialog
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
+import app.bpdiary.core.ui.BpScreen
+import app.bpdiary.core.ui.SectionCard
+import app.bpdiary.core.ui.emoji
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -55,61 +70,80 @@ fun HiddenSettingsScreen(
 
     BackHandler(onBack = close)
     if (login && !signedIn) {
-        Column {
-            TextButton(onClick = close) { Text("Назад") }
-            LoginScreen(services.auth::signIn, "Вход в семейный аккаунт")
+        BpScreen("", onBack = close) { padding ->
+            Box(Modifier.padding(padding)) { LoginScreen(services.auth::signIn, "Вход в семейный аккаунт") }
         }
     } else {
-        Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            TextButton(onClick = onClose) { Text("Назад") }
-            Text("Напоминания", style = MaterialTheme.typography.headlineMedium)
-            for (slot in TimeSlot.entries) {
-                val time = times.getValue(slot)
-                Row(
-                    Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically,
-                ) {
-                    Text(slot.labelRu)
-                    TextButton(onClick = {
-                        TimePickerDialog(context, { _, hour, minute ->
-                            scope.launch {
-                                settings.setReminderTime(slot, LocalTime.of(hour, minute))
-                                onReminderChange()
-                            }
-                        }, time.hour, time.minute, true).show()
-                    }) { Text(Format.time(time)) }
-                }
-            }
-            TextButton(onClick = onOpenPermissions) { Text("Разрешения для напоминаний") }
-            Text(when {
-                !signedIn -> "Не выполнен вход — записи копятся на телефоне: $pending"
-                needsSignIn -> "Не удалось подтвердить доступ к базе. Выйдите и снова войдите в семейный аккаунт."
-                else -> "Вход выполнен"
-            })
-            if (signedIn && pending > 0) Text("Ожидают отправки: $pending")
-            if (signedIn) {
-                Button(enabled = !busy, onClick = {
-                    busy = true
-                    scope.launch {
-                        try {
-                            val synced = withTimeoutOrNull(10_000) {
-                                services.outbox.awaitEmpty()
-                                services.repo.awaitPendingWrites(10_000)
-                            } == true
-                            if (synced) services.auth.signOut() else confirm = true
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (_: Exception) {
-                            confirm = true
-                        } finally {
-                            busy = false
+        BpScreen("Скрытые настройки", onBack = onClose) { padding ->
+            Column(
+                Modifier.fillMaxWidth().padding(padding).verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                SectionCard(title = "Напоминания") {
+                    for (slot in TimeSlot.entries) {
+                        val time = times.getValue(slot)
+                        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                            Text("${slot.emoji}  ${slot.labelRu}", style = MaterialTheme.typography.titleMedium)
+                            FilledTonalButton(onClick = {
+                                TimePickerDialog(context, { _, hour, minute ->
+                                    scope.launch {
+                                        settings.setReminderTime(slot, LocalTime.of(hour, minute))
+                                        onReminderChange()
+                                    }
+                                }, time.hour, time.minute, true).show()
+                            }) { Text(Format.time(time), style = MaterialTheme.typography.titleMedium) }
                         }
                     }
-                }) { Text(if (busy) "Проверяем отправку…" else "Выйти") }
-            } else {
-                Button(onClick = { login = true }) { Text("Войти") }
+                    OutlinedButton(onClick = onOpenPermissions, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Filled.Notifications, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Разрешения для напоминаний")
+                    }
+                }
+                SectionCard(title = "Семейный аккаунт") {
+                    val warning = !signedIn || needsSignIn
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            if (warning) Icons.Filled.Warning else Icons.Filled.CheckCircle,
+                            contentDescription = null,
+                            tint = if (warning) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                        )
+                        Text(when {
+                            !signedIn -> "Не выполнен вход — записи копятся на телефоне: $pending"
+                            needsSignIn -> "Не удалось подтвердить доступ к базе. Выйдите и снова войдите в семейный аккаунт."
+                            else -> "Вход выполнен"
+                        })
+                    }
+                    if (signedIn && pending > 0) Text("Ожидают отправки: $pending", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (signedIn) {
+                        OutlinedButton(
+                            enabled = !busy,
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                            onClick = {
+                                busy = true
+                                scope.launch {
+                                    try {
+                                        val synced = withTimeoutOrNull(10_000) {
+                                            services.outbox.awaitEmpty()
+                                            services.repo.awaitPendingWrites(10_000)
+                                        } == true
+                                        if (synced) services.auth.signOut() else confirm = true
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (_: Exception) {
+                                        confirm = true
+                                    } finally {
+                                        busy = false
+                                    }
+                                }
+                            },
+                        ) { Text(if (busy) "Проверяем отправку…" else "Выйти") }
+                    } else {
+                        Button(onClick = { login = true }, modifier = Modifier.fillMaxWidth()) { Text("Войти") }
+                    }
+                }
             }
         }
     }

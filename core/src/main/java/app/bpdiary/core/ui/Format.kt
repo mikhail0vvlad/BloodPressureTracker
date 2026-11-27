@@ -18,6 +18,8 @@ object Format {
     fun dayHeader(at: ZonedDateTime): String =
         "${weekdays[at.dayOfWeek.value - 1]}, ${at.dayOfMonth} ${months[at.monthValue - 1]} · ${time(at.toLocalTime())}"
 
+    fun dayTitle(d: LocalDate): String = "${weekdays[d.dayOfWeek.value - 1]}, ${d.dayOfMonth} ${months[d.monthValue - 1]}"
+
     fun shortDate(d: LocalDate): String = "${d.dayOfMonth} ${shortMonths[d.monthValue - 1]}"
     fun time(t: LocalTime): String = t.format(hoursMinutes)
     fun date(d: LocalDate): String = d.format(dateFormatter)

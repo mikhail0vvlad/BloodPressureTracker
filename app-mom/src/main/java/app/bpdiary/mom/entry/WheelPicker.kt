@@ -8,6 +8,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,6 +49,7 @@ fun WheelPicker(
     onValueChange: (Int) -> Unit,
     label: String,
     modifier: Modifier = Modifier,
+    unit: String = "",
     onScrollingChange: (Boolean) -> Unit = {},
 ) {
     val rowHeight = 62.dp
@@ -66,10 +75,18 @@ fun WheelPicker(
         }
     }
 
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, fontSize = 22.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+    Column(
+        modifier.shadow(3.dp, RoundedCornerShape(28.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest, RoundedCornerShape(28.dp))
+            .padding(top = 14.dp, bottom = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(label, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        if (unit.isNotEmpty()) {
+            Text(unit, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        }
         Box(
-            Modifier.fillMaxWidth().height(rowHeight * 3).semantics {
+            Modifier.fillMaxWidth().padding(top = 6.dp).height(rowHeight * 3).semantics {
                 contentDescription = label
                 progressBarRangeInfo = ProgressBarRangeInfo(
                     value.toFloat(), range.first.toFloat()..range.last.toFloat(), range.last - range.first - 1,
@@ -81,14 +98,19 @@ fun WheelPicker(
             },
         ) {
             Box(
-                Modifier.align(Alignment.Center).fillMaxWidth().height(rowHeight)
-                    .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(16.dp)),
+                Modifier.align(Alignment.Center).fillMaxWidth().padding(horizontal = 8.dp).height(rowHeight)
+                    .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(18.dp)),
             )
             LazyColumn(
                 state = list,
                 contentPadding = PaddingValues(vertical = rowHeight),
                 flingBehavior = rememberSnapFlingBehavior(list),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth()
+                    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(wheelFade, blendMode = BlendMode.DstIn)
+                    },
             ) {
                 items(range.last - range.first + 1) { index ->
                     val number = range.first + index
@@ -100,7 +122,7 @@ fun WheelPicker(
                         Text(
                             number.toString(),
                             color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = if (selected) 48.sp else 28.sp,
+                            fontSize = if (selected) 46.sp else 28.sp,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                         )
                     }
@@ -109,3 +131,10 @@ fun WheelPicker(
         }
     }
 }
+
+private val wheelFade = Brush.verticalGradient(
+    0f to Color.Black.copy(alpha = 0.12f),
+    0.34f to Color.Black,
+    0.66f to Color.Black,
+    1f to Color.Black.copy(alpha = 0.12f),
+)

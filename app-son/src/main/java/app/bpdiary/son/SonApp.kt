@@ -2,14 +2,12 @@ package app.bpdiary.son
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -28,6 +26,8 @@ import androidx.compose.ui.unit.dp
 import app.bpdiary.core.auth.AuthRepository
 import app.bpdiary.core.data.MeasurementRepository
 import app.bpdiary.core.data.FirestoreMeasurementRepository
+import app.bpdiary.core.ui.BpScreen
+import app.bpdiary.core.ui.BpTheme
 import app.bpdiary.core.ui.LoginScreen
 import app.bpdiary.son.edit.EditScreen
 import app.bpdiary.son.edit.EditViewModel
@@ -45,18 +45,38 @@ import java.time.Instant
 import java.time.ZoneId
 
 private val sonColors = lightColorScheme(
-    primary = Color(0xFF245986),
+    primary = Color(0xFF2B5C8F),
     onPrimary = Color.White,
-    surface = Color(0xFFFBF9FF),
-    onSurface = Color(0xFF182434),
-    onSurfaceVariant = Color(0xFF485565),
-    error = Color(0xFFA52020),
+    primaryContainer = Color(0xFFD5E3F4),
+    onPrimaryContainer = Color(0xFF0E2B48),
+    secondary = Color(0xFF52606F),
+    secondaryContainer = Color(0xFFDDE6F1),
+    onSecondaryContainer = Color(0xFF16212D),
+    tertiary = Color(0xFF2E7D5B),
+    tertiaryContainer = Color(0xFFD3EEDF),
+    onTertiaryContainer = Color(0xFF0B3523),
+    background = Color(0xFFF3F5F9),
+    onBackground = Color(0xFF161C24),
+    surface = Color(0xFFF3F5F9),
+    onSurface = Color(0xFF161C24),
+    surfaceVariant = Color(0xFFE0E6EE),
+    onSurfaceVariant = Color(0xFF55606E),
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color(0xFFF8FAFC),
+    surfaceContainer = Color(0xFFEDF1F6),
+    surfaceContainerHigh = Color(0xFFE7ECF2),
+    surfaceContainerHighest = Color(0xFFE1E7EE),
+    outline = Color(0xFF7A8594),
+    outlineVariant = Color(0xFFD3DAE3),
+    error = Color(0xFFB3261E),
+    errorContainer = Color(0xFFFADEDC),
+    onErrorContainer = Color(0xFF5C1210),
 )
 
 @Composable
 fun SonApp(firebase: FirebaseApp?) {
-    MaterialTheme(colorScheme = sonColors) {
-        Surface(Modifier.fillMaxSize()) {
+    BpTheme(sonColors) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Box(Modifier.safeDrawingPadding()) {
                 if (firebase == null) {
                     Text("Для первого запуска нужна настройка Firebase.", Modifier.padding(24.dp))
@@ -125,8 +145,7 @@ private fun Diary(repo: MeasurementRepository, onSignOut: () -> Unit) {
 
 @Composable
 private fun Placeholder(title: String, onClose: () -> Unit) {
-    Column(Modifier.padding(20.dp)) {
-        TextButton(onClick = onClose) { Text("Назад") }
-        Text(title, style = MaterialTheme.typography.headlineMedium)
+    BpScreen("", onBack = onClose) { padding ->
+        Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(padding).padding(20.dp))
     }
 }

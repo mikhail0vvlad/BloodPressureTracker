@@ -13,7 +13,20 @@ import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.ui.Alignment
+import app.bpdiary.core.ui.BpScreen
+import app.bpdiary.core.ui.SectionCard
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -21,9 +34,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -64,22 +75,26 @@ fun SetupScreen(auth: AuthRepository, onDone: () -> Unit) {
 
     if (login && !signedIn) {
         BackHandler { login = false }
-        Column {
-            TextButton(onClick = { login = false }) { Text("Назад") }
-            LoginScreen(auth::signIn, "Вход в семейный аккаунт")
+        BpScreen("", onBack = { login = false }) { padding ->
+            Box(Modifier.padding(padding)) { LoginScreen(auth::signIn, "Вход в семейный аккаунт") }
         }
         return
     }
 
     Column(
-        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text("Настройка дневника", style = MaterialTheme.typography.headlineMedium)
-        SetupStep("Семейный аккаунт", "Войдите, чтобы замеры появились на втором телефоне.", signedIn, "Войти") {
+        Text(
+            "Пройдите шаги один раз. Дальше на этом телефоне будет только экран записи давления.",
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        SetupStep(1, "Семейный аккаунт", "Войдите, чтобы замеры появились на втором телефоне.", signedIn, "Войти") {
             login = true
         }
-        SetupStep("Уведомления", "Разрешите показывать напоминания о замерах.", permissionState.notifications) {
+        SetupStep(2, "Уведомления", "Разрешите показывать напоминания о замерах.", permissionState.notifications) {
             if (!notificationPermissionRequested && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
             ) {
@@ -92,12 +107,13 @@ fun SetupScreen(auth: AuthRepository, onDone: () -> Unit) {
                 )
             }
         }
-        SetupStep("Точное время", "Разрешите отправлять напоминания в выбранное время.", permissionState.exactAlarms) {
+        SetupStep(3, "Точное время", "Разрешите отправлять напоминания в выбранное время.", permissionState.exactAlarms) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 openSettings(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, appUri), Intent(Settings.ACTION_SETTINGS))
             }
         }
         SetupStep(
+            4,
             "Работа в фоне",
             "Разрешите работу в фоне. На Samsung проверьте «Батарея → Приложения без ограничений».",
             permissionState.batteryExempt,
@@ -107,17 +123,36 @@ fun SetupScreen(auth: AuthRepository, onDone: () -> Unit) {
                 Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
             )
         }
-        Button(onClick = onDone, modifier = Modifier.fillMaxWidth()) { Text("Готово") }
+        Button(onClick = onDone, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+            Text("Готово", style = MaterialTheme.typography.titleMedium)
+        }
     }
 }
 
 @Composable
-private fun SetupStep(title: String, detail: String, done: Boolean, action: String = "Открыть", onOpen: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(if (done) "✓  $title" else title, style = MaterialTheme.typography.titleMedium)
-        if (!done) {
-            Text(detail)
-            OutlinedButton(onClick = onOpen) { Text(action) }
+private fun SetupStep(number: Int, title: String, detail: String, done: Boolean, action: String = "Открыть", onOpen: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    SectionCard {
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Top) {
+            Box(
+                Modifier.size(36.dp).background(if (done) colors.primary else colors.secondaryContainer, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (done) {
+                    Icon(Icons.Filled.Check, contentDescription = "Готово", tint = colors.onPrimary, modifier = Modifier.size(22.dp))
+                } else {
+                    Text("$number", style = MaterialTheme.typography.titleMedium, color = colors.onSecondaryContainer)
+                }
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 6.dp))
+                if (done) {
+                    Text("Готово", color = colors.primary)
+                } else {
+                    Text(detail, color = colors.onSurfaceVariant)
+                    FilledTonalButton(onClick = onOpen) { Text(action) }
+                }
+            }
         }
     }
 }

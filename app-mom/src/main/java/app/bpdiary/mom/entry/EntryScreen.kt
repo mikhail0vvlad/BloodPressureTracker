@@ -1,6 +1,16 @@
 package app.bpdiary.mom.entry
 
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import app.bpdiary.core.ui.emoji
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -36,7 +46,7 @@ fun EntryScreen(state: EntryState, vm: EntryViewModel, onOpenSettings: () -> Uni
     val openSettings by rememberUpdatedState(onOpenSettings)
     val wheelsScrolling = remember { mutableStateListOf(false, false, false) }
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 24.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.SpaceEvenly,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -53,8 +63,22 @@ fun EntryScreen(state: EntryState, vm: EntryViewModel, onOpenSettings: () -> Uni
                 onClick(label = "Сменить время суток") { vm.cycleSlot(); true }
             }.padding(vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(state.slot.labelRu, fontSize = 46.sp, fontWeight = FontWeight.Bold)
+            Row(
+                Modifier.background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(50))
+                    .padding(start = 22.dp, end = 30.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(state.slot.emoji, fontSize = 36.sp)
+                Text(
+                    state.slot.labelRu,
+                    fontSize = 46.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
             Text(
                 Format.dayHeader(state.now),
                 fontSize = 22.sp,
@@ -63,27 +87,39 @@ fun EntryScreen(state: EntryState, vm: EntryViewModel, onOpenSettings: () -> Uni
             )
         }
         Row(
-            Modifier.fillMaxWidth().padding(vertical = 24.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Modifier.fillMaxWidth().padding(vertical = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            WheelPicker(Ranges.SYSTOLIC, state.reading.systolic, vm::setSystolic, "Верхнее", Modifier.weight(1f)) {
+            WheelPicker(Ranges.SYSTOLIC, state.reading.systolic, vm::setSystolic, "Верхнее", Modifier.weight(1f), unit = "мм рт. ст.") {
                 wheelsScrolling[0] = it
             }
-            WheelPicker(Ranges.DIASTOLIC, state.reading.diastolic, vm::setDiastolic, "Нижнее", Modifier.weight(1f)) {
+            WheelPicker(Ranges.DIASTOLIC, state.reading.diastolic, vm::setDiastolic, "Нижнее", Modifier.weight(1f), unit = "мм рт. ст.") {
                 wheelsScrolling[1] = it
             }
-            WheelPicker(Ranges.PULSE, state.reading.pulse, vm::setPulse, "Пульс", Modifier.weight(1f)) {
+            WheelPicker(Ranges.PULSE, state.reading.pulse, vm::setPulse, "Пульс", Modifier.weight(1f), unit = "уд/мин") {
                 wheelsScrolling[2] = it
             }
         }
         if (state.localError) {
-            Text("Не получилось сохранить на телефоне. Попробуйте ещё раз.", fontSize = 22.sp)
+            Text(
+                "Не получилось сохранить на телефоне. Попробуйте ещё раз.",
+                fontSize = 22.sp,
+                textAlign = TextAlign.Center,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.errorContainer, RoundedCornerShape(20.dp))
+                    .padding(16.dp),
+            )
         }
         Button(
             enabled = !state.busy && wheelsScrolling.none { it },
             onClick = vm::save,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 80.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 88.dp),
+            shape = RoundedCornerShape(30.dp),
+            elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp, pressedElevation = 1.dp),
         ) {
+            Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(36.dp))
+            Spacer(Modifier.width(12.dp))
             Text("Сохранить", fontSize = 30.sp, fontWeight = FontWeight.Bold)
         }
     }

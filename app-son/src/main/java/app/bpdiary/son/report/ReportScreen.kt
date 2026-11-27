@@ -1,6 +1,20 @@
 package app.bpdiary.son.report
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.ui.Alignment
+import app.bpdiary.core.ui.BpScreen
+import app.bpdiary.core.ui.SectionCard
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -76,71 +90,114 @@ fun ReportScreen(
         PeriodChoice.CUSTOM -> custom ?: week
     }
 
-    Column(
-        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        TextButton(onClick = onClose) { Text("Назад") }
-        Text("Отчёт", style = MaterialTheme.typography.headlineMedium)
-        Text("Период", style = MaterialTheme.typography.titleMedium)
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            PeriodChoice.entries.forEachIndexed { index, option ->
-                SegmentedButton(
-                    selected = choice == option,
-                    onClick = {
-                        if (option == PeriodChoice.CUSTOM) choosingDates = true else choice = option
-                    },
-                    shape = SegmentedButtonDefaults.itemShape(index, PeriodChoice.entries.size),
-                    enabled = !writing,
-                ) { Text(option.label, maxLines = 1) }
-            }
-        }
-        Text("${Format.date(period.from)} — ${Format.date(period.to)}")
-        Text("Формат", style = MaterialTheme.typography.titleMedium)
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            ReportFileFormat.entries.forEachIndexed { index, option ->
-                SegmentedButton(
-                    selected = format == option,
-                    onClick = { format = option },
-                    shape = SegmentedButtonDefaults.itemShape(index, ReportFileFormat.entries.size),
-                    enabled = !writing,
-                ) { Text(option.label) }
-            }
-        }
-        if (patientName?.isBlank() == true) {
-            TextButton(onClick = onOpenSettings, enabled = !writing) { Text("Укажите ФИО в настройках") }
-        }
-        if (state.failed && state.measurements.isEmpty()) {
-            Text("Не получилось загрузить замеры. Вернитесь к списку и повторите загрузку.")
-        }
-        if (failed) {
-            Text("Не получилось сформировать или открыть отчёт.", color = MaterialTheme.colorScheme.error)
-        }
-        Button(
-            enabled = !writing && patientName != null && (!state.loading || state.measurements.isNotEmpty()) &&
-                (!state.failed || state.measurements.isNotEmpty()),
-            modifier = Modifier.fillMaxWidth(),
-            onClick = {
-                val selection = format
-                writing = true
-                failed = false
-                scope.launch {
-                    try {
-                        val file = withContext(Dispatchers.IO) {
-                            val report = buildReport(state.measurements, period, zone, patientName.orEmpty())
-                            ReportSharer.createFile(context, report, selection)
-                        }
-                        ReportSharer.share(context, file, selection.mime)
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        failed = true
-                    } finally {
-                        writing = false
+    val inPeriod = state.measurements.count { it.takenAt.atZone(zone).toLocalDate() in period.from..period.to }
+    BpScreen("Отчёт для врача", onBack = onClose) { padding ->
+        Column(
+            Modifier.fillMaxWidth().padding(padding).verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            SectionCard(title = "Период") {
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    PeriodChoice.entries.forEachIndexed { index, option ->
+                        SegmentedButton(
+                            selected = choice == option,
+                            onClick = {
+                                if (option == PeriodChoice.CUSTOM) choosingDates = true else choice = option
+                            },
+                            shape = SegmentedButtonDefaults.itemShape(index, PeriodChoice.entries.size),
+                            enabled = !writing,
+                        ) { Text(option.label, maxLines = 1) }
                     }
                 }
-            },
-        ) { Text(if (writing) "Формируем отчёт…" else "Сформировать и отправить") }
+                Row(
+                    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.shapes.medium)
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Filled.DateRange, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Column {
+                        Text("${Format.date(period.from)} — ${Format.date(period.to)}", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Замеров за период: $inPeriod",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            SectionCard(title = "Формат") {
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    ReportFileFormat.entries.forEachIndexed { index, option ->
+                        SegmentedButton(
+                            selected = format == option,
+                            onClick = { format = option },
+                            shape = SegmentedButtonDefaults.itemShape(index, ReportFileFormat.entries.size),
+                            enabled = !writing,
+                        ) { Text(option.label) }
+                    }
+                }
+            }
+            SectionCard(title = "Пациент") {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Person, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Text(
+                        patientName?.takeIf { it.isNotBlank() } ?: "ФИО не указано",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = if (patientName.isNullOrBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = onOpenSettings, enabled = !writing) {
+                        Text(if (patientName.isNullOrBlank()) "Указать" else "Изменить")
+                    }
+                }
+            }
+            if (state.failed && state.measurements.isEmpty()) {
+                Text(
+                    "Не получилось загрузить замеры. Вернитесь к списку и повторите загрузку.",
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            if (failed) {
+                Text("Не получилось сформировать или открыть отчёт.", color = MaterialTheme.colorScheme.error)
+            }
+            Button(
+                enabled = !writing && patientName != null && (!state.loading || state.measurements.isNotEmpty()) &&
+                    (!state.failed || state.measurements.isNotEmpty()),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                onClick = {
+                    val selection = format
+                    writing = true
+                    failed = false
+                    scope.launch {
+                        try {
+                            val file = withContext(Dispatchers.IO) {
+                                val report = buildReport(state.measurements, period, zone, patientName.orEmpty())
+                                ReportSharer.createFile(context, report, selection)
+                            }
+                            ReportSharer.share(context, file, selection.mime)
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            failed = true
+                        } finally {
+                            writing = false
+                        }
+                    }
+                },
+            ) {
+                if (writing) {
+                    CircularProgressIndicator(Modifier.size(20.dp), color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.5.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Text("Формируем отчёт…", style = MaterialTheme.typography.titleMedium)
+                } else {
+                    Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text("Сформировать и отправить", style = MaterialTheme.typography.titleMedium)
+                }
+            }
+        }
     }
     if (choosingDates) {
         ReportDateDialog(period, onDismiss = { choosingDates = false }) { from, to ->

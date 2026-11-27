@@ -1,6 +1,7 @@
 package app.bpdiary.mom
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -19,9 +20,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import app.bpdiary.core.model.Measurement
+import app.bpdiary.core.ui.BpTheme
 import app.bpdiary.mom.entry.EntryScreen
 import app.bpdiary.mom.entry.EntryViewModel
 import app.bpdiary.mom.entry.SavedScreen
@@ -40,20 +43,41 @@ import java.time.Clock
 import java.time.ZoneId
 
 private val momColors = lightColorScheme(
-    primary = Color(0xFF17633F),
+    primary = Color(0xFF1B6B45),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFD4EFDE),
-    onPrimaryContainer = Color(0xFF103C29),
-    surface = Color(0xFFFAFCF8),
-    onSurface = Color(0xFF14241B),
-    onSurfaceVariant = Color(0xFF46544A),
+    primaryContainer = Color(0xFFCDEBD8),
+    onPrimaryContainer = Color(0xFF0B3A24),
+    secondary = Color(0xFF4E6355),
+    secondaryContainer = Color(0xFFD9EADF),
+    onSecondaryContainer = Color(0xFF13261B),
+    background = Color(0xFFF4F8F2),
+    onBackground = Color(0xFF15231B),
+    surface = Color(0xFFF4F8F2),
+    onSurface = Color(0xFF15231B),
+    surfaceVariant = Color(0xFFDDE6DD),
+    onSurfaceVariant = Color(0xFF4A574E),
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color(0xFFF9FBF8),
+    surfaceContainer = Color(0xFFEDF2EC),
+    surfaceContainerHigh = Color(0xFFE7EDE6),
+    surfaceContainerHighest = Color(0xFFE1E8E0),
+    outline = Color(0xFF77847A),
+    outlineVariant = Color(0xFFD0DAD1),
+    error = Color(0xFFB3261E),
+    errorContainer = Color(0xFFFADEDC),
+    onErrorContainer = Color(0xFF5C1210),
 )
 
 @Composable
 internal fun MomApp(application: MomApplication, reminder: ReminderOpen?) {
-    MaterialTheme(colorScheme = momColors) {
-        Surface(Modifier.fillMaxSize()) {
-            Box(Modifier.safeDrawingPadding()) {
+    BpTheme(momColors) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            val glow = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+            Box(
+                Modifier.fillMaxSize()
+                    .background(Brush.verticalGradient(listOf(glow, Color.Transparent), endY = 900f))
+                    .safeDrawingPadding(),
+            ) {
                 val services = application.services
                 if (services == null) {
                     Text("Для первого запуска нужна настройка Firebase.", Modifier.padding(24.dp))

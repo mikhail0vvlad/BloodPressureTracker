@@ -35,6 +35,7 @@ dependencies {
     api(libs.firebase.firestore)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.material3)
+    api(libs.compose.material.icons.core)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.coroutines.play.services)
     testImplementation(libs.junit)

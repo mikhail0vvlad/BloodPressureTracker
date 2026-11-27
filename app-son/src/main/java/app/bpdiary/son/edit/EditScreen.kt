@@ -3,6 +3,19 @@ package app.bpdiary.son.edit
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import app.bpdiary.core.ui.BpScreen
+import app.bpdiary.core.ui.SectionCard
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -42,59 +55,94 @@ fun EditScreen(vm: EditViewModel, onClose: () -> Unit) {
     val state by vm.state.collectAsState()
     var confirm by remember { mutableStateOf(false) }
 
-    Column(
-        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        TextButton(onClick = onClose) { Text("Назад") }
-        Text("Правка замера", style = MaterialTheme.typography.headlineMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = {
-                val date = state.date
-                DatePickerDialog(context, { _, year, month, day ->
-                    vm.update { it.copy(date = LocalDate.of(year, month + 1, day)) }
-                }, date.year, date.monthValue - 1, date.dayOfMonth).show()
-            }) { Text("Дата · ${Format.date(state.date)}") }
-            OutlinedButton(onClick = {
-                val time = state.time
-                TimePickerDialog(context, { _, hour, minute ->
-                    vm.update { it.copy(time = LocalTime.of(hour, minute)) }
-                }, time.hour, time.minute, true).show()
-            }) { Text("Время · ${Format.time(state.time)}") }
-        }
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            TimeSlot.entries.forEachIndexed { index, slot ->
-                SegmentedButton(
-                    selected = slot == state.slot,
-                    onClick = { vm.update { it.copy(slot = slot) } },
-                    shape = SegmentedButtonDefaults.itemShape(index, TimeSlot.entries.size),
-                ) { Text(slot.labelRu) }
+    BpScreen("Правка замера", onBack = onClose) { padding ->
+        Column(
+            Modifier.fillMaxWidth().padding(padding).verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            SectionCard(title = "Когда") {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FilledTonalButton(modifier = Modifier.weight(1f), onClick = {
+                        val date = state.date
+                        DatePickerDialog(context, { _, year, month, day ->
+                            vm.update { it.copy(date = LocalDate.of(year, month + 1, day)) }
+                        }, date.year, date.monthValue - 1, date.dayOfMonth).show()
+                    }) {
+                        Icon(Icons.Filled.DateRange, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(Format.date(state.date))
+                    }
+                    FilledTonalButton(modifier = Modifier.weight(1f), onClick = {
+                        val time = state.time
+                        TimePickerDialog(context, { _, hour, minute ->
+                            vm.update { it.copy(time = LocalTime.of(hour, minute)) }
+                        }, time.hour, time.minute, true).show()
+                    }) { Text(Format.time(state.time)) }
+                }
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    TimeSlot.entries.forEachIndexed { index, slot ->
+                        SegmentedButton(
+                            selected = slot == state.slot,
+                            onClick = { vm.update { it.copy(slot = slot) } },
+                            shape = SegmentedButtonDefaults.itemShape(index, TimeSlot.entries.size),
+                        ) { Text(slot.labelRu) }
+                    }
+                }
             }
-        }
-
-        ReadingField("Верхнее", state.systolic, Ranges.SYSTOLIC) { value -> vm.update { it.copy(systolic = value) } }
-        ReadingField("Нижнее", state.diastolic, Ranges.DIASTOLIC) { value -> vm.update { it.copy(diastolic = value) } }
-        ReadingField("Пульс", state.pulse, Ranges.PULSE) { value -> vm.update { it.copy(pulse = value) } }
-        OutlinedTextField(
-            value = state.note,
-            onValueChange = { value -> vm.update { it.copy(note = value) } },
-            label = { Text("Заметка") },
-            modifier = Modifier.fillMaxWidth(),
-            minLines = 2,
-        )
-        Button(onClick = { if (vm.save()) onClose() }, enabled = state.valid, modifier = Modifier.fillMaxWidth()) {
-            Text("Сохранить")
-        }
-        TextButton(onClick = { confirm = true }) {
-            Text("Удалить", color = MaterialTheme.colorScheme.error)
+            SectionCard(title = "Показатели") {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ReadingField("Верхнее", state.systolic, Ranges.SYSTOLIC, Modifier.weight(1f)) { value ->
+                        vm.update { it.copy(systolic = value) }
+                    }
+                    ReadingField("Нижнее", state.diastolic, Ranges.DIASTOLIC, Modifier.weight(1f)) { value ->
+                        vm.update { it.copy(diastolic = value) }
+                    }
+                    ReadingField("Пульс", state.pulse, Ranges.PULSE, Modifier.weight(1f)) { value ->
+                        vm.update { it.copy(pulse = value) }
+                    }
+                }
+            }
+            SectionCard(title = "Заметка") {
+                OutlinedTextField(
+                    value = state.note,
+                    onValueChange = { value -> vm.update { it.copy(note = value) } },
+                    placeholder = { Text("Например: после лекарства") },
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 2,
+                )
+            }
+            Button(
+                onClick = { if (vm.save()) onClose() },
+                enabled = state.valid,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
+            ) {
+                Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Сохранить", style = MaterialTheme.typography.titleMedium)
+            }
+            OutlinedButton(
+                onClick = { confirm = true },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            ) {
+                Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Удалить запись")
+            }
         }
     }
     if (confirm) {
         AlertDialog(
             onDismissRequest = { confirm = false },
+            icon = { Icon(Icons.Filled.Delete, contentDescription = null) },
             title = { Text("Удалить запись?") },
+            text = { Text("Запись пропадёт и у мамы, и из отчётов.") },
             confirmButton = {
-                TextButton(onClick = { confirm = false; vm.delete(); onClose() }) { Text("Удалить") }
+                TextButton(onClick = { confirm = false; vm.delete(); onClose() }) {
+                    Text("Удалить", color = MaterialTheme.colorScheme.error)
+                }
             },
             dismissButton = { TextButton(onClick = { confirm = false }) { Text("Отмена") } },
         )
@@ -102,7 +150,7 @@ fun EditScreen(vm: EditViewModel, onClose: () -> Unit) {
 }
 
 @Composable
-private fun ReadingField(label: String, value: String, range: IntRange, onChange: (String) -> Unit) {
+private fun ReadingField(label: String, value: String, range: IntRange, modifier: Modifier, onChange: (String) -> Unit) {
     OutlinedTextField(
         value = value,
         onValueChange = { if (it.length <= 3 && it.all(Char::isDigit)) onChange(it) },
@@ -111,6 +159,8 @@ private fun ReadingField(label: String, value: String, range: IntRange, onChange
         isError = value.isNotEmpty() && value.toIntOrNull() !in range,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         singleLine = true,
-        modifier = Modifier.fillMaxWidth(),
+        textStyle = MaterialTheme.typography.titleLarge,
+        shape = MaterialTheme.shapes.medium,
+        modifier = modifier,
     )
 }
