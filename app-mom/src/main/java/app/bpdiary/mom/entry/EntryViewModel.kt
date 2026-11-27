@@ -1,0 +1,138 @@
+package app.bpdiary.mom.entry
+
+import app.bpdiary.core.data.MeasurementRepository
+import app.bpdiary.core.model.Measurement
+import app.bpdiary.core.model.Ranges
+import app.bpdiary.core.model.Reading
+import app.bpdiary.core.model.TimeSlot
+import app.bpdiary.core.model.initialReading
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.time.Clock
+import java.time.ZoneId
+import java.time.ZonedDateTime
+
+fun interface Saver {
+    fun save(m: Measurement)
+}
+
+fun interface Remover {
+    fun remove(id: String)
+}
+
+data class EntryState(
+    val now: ZonedDateTime,
+    val slot: TimeSlot,
+    val slotManual: Boolean,
+    val reading: Reading,
+    val saved: Measurement? = null,
+) {
+    val undoAvailable: Boolean get() = saved != null
+}
+
+class EntryViewModel(
+    private val repo: MeasurementRepository,
+    private val saver: Saver,
+    private val remover: Remover,
+    private val clock: Clock,
+    private val zone: ZoneId,
+    private val scope: CoroutineScope,
+    latest: Flow<Measurement?> = repo.observeLatest(),
+) {
+    private val startedAt = clock.instant().atZone(zone)
+    private val mutableState = MutableStateFlow(
+        EntryState(startedAt, TimeSlot.of(startedAt.toLocalTime()), false, Ranges.DEFAULT),
+    )
+    val state = mutableState.asStateFlow()
+
+    private var systolicChanged = false
+    private var diastolicChanged = false
+    private var pulseChanged = false
+    private var undoTimer: Job? = null
+
+    init {
+        scope.launch {
+            val last = latest.catch { emit(null) }.filterNotNull().firstOrNull() ?: return@launch
+            val initial = initialReading(last)
+            mutableState.update { current ->
+                val reading = current.reading
+                current.copy(reading = Reading(
+                    if (systolicChanged) reading.systolic else initial.systolic,
+                    if (diastolicChanged) reading.diastolic else initial.diastolic,
+                    if (pulseChanged) reading.pulse else initial.pulse,
+                ))
+            }
+        }
+    }
+
+    fun setSystolic(v: Int) {
+        systolicChanged = true
+        mutableState.update { it.copy(reading = it.reading.copy(systolic = v.coerceIn(Ranges.SYSTOLIC))) }
+    }
+
+    fun setDiastolic(v: Int) {
+        diastolicChanged = true
+        mutableState.update { it.copy(reading = it.reading.copy(diastolic = v.coerceIn(Ranges.DIASTOLIC))) }
+    }
+
+    fun setPulse(v: Int) {
+        pulseChanged = true
+        mutableState.update { it.copy(reading = it.reading.copy(pulse = v.coerceIn(Ranges.PULSE))) }
+    }
+
+    fun cycleSlot() {
+        tick()
+        mutableState.update { it.copy(slot = it.slot.next(), slotManual = true) }
+    }
+
+    fun tick() {
+        val now = clock.instant().atZone(zone)
+        mutableState.update { it.copy(now = now, slot = if (it.slotManual) it.slot else TimeSlot.of(now.toLocalTime())) }
+    }
+
+    fun save() {
+        val current = state.value
+        if (current.saved != null) return
+        val now = clock.instant().atZone(zone)
+        val slot = if (current.slotManual) current.slot else TimeSlot.of(now.toLocalTime())
+        val (systolic, diastolic, pulse) = current.reading
+        val measurement = Measurement(repo.newId(), systolic, diastolic, pulse, now.toInstant(), slot)
+        saver.save(measurement)
+        systolicChanged = true
+        diastolicChanged = true
+        pulseChanged = true
+        mutableState.value = current.copy(now = now, slot = slot, saved = measurement)
+        undoTimer = scope.launch {
+            delay(60_000)
+            backToEntry()
+        }
+    }
+
+    fun undo() {
+        val saved = state.value.saved ?: return
+        remover.remove(saved.id)
+        clearSaved()
+        tick()
+    }
+
+    fun backToEntry() {
+        clearSaved()
+        mutableState.update { it.copy(slotManual = false) }
+        tick()
+    }
+
+    private fun clearSaved() {
+        undoTimer?.cancel()
+        undoTimer = null
+        mutableState.update { it.copy(saved = null) }
+    }
+}
