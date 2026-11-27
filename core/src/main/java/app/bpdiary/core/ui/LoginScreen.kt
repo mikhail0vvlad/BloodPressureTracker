@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -46,6 +47,19 @@ fun LoginScreen(onSignIn: suspend (String, String) -> Result<Unit>, title: Strin
     var failed by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val colors = MaterialTheme.colorScheme
+    val canSubmit = !busy && email.isNotBlank() && password.isNotEmpty()
+    fun submit() {
+        if (!canSubmit) return
+        busy = true
+        scope.launch {
+            try {
+                // Автозаполнение часто добавляет пробел в конце почты.
+                failed = onSignIn(email.trim(), password).isFailure
+            } finally {
+                busy = false
+            }
+        }
+    }
 
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 32.dp),
@@ -79,6 +93,7 @@ fun LoginScreen(onSignIn: suspend (String, String) -> Result<Unit>, title: Strin
                 leadingIcon = { Icon(Icons.Filled.Lock, contentDescription = null) },
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { submit() }),
                 isError = failed,
                 shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.fillMaxWidth(),
@@ -87,18 +102,9 @@ fun LoginScreen(onSignIn: suspend (String, String) -> Result<Unit>, title: Strin
                 Text("Не получилось войти. Проверьте почту и пароль.", color = colors.error)
             }
             Button(
-                enabled = !busy && email.isNotBlank() && password.isNotEmpty(),
+                enabled = canSubmit,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
-                onClick = {
-                    busy = true
-                    scope.launch {
-                        try {
-                            failed = onSignIn(email, password).isFailure
-                        } finally {
-                            busy = false
-                        }
-                    }
-                },
+                onClick = ::submit,
             ) {
                 if (busy) {
                     CircularProgressIndicator(Modifier.size(22.dp), color = colors.onPrimary, strokeWidth = 2.5.dp)

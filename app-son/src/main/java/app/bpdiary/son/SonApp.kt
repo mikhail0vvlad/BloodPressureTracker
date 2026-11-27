@@ -53,7 +53,7 @@ import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.ZoneId
 
-private val sonColors = lightColorScheme(
+internal val sonColors = lightColorScheme(
     primary = Color(0xFF2B5C8F),
     onPrimary = Color.White,
     primaryContainer = Color(0xFFD5E3F4),
@@ -82,7 +82,7 @@ private val sonColors = lightColorScheme(
     onErrorContainer = Color(0xFF5C1210),
 )
 
-private val sonDarkColors = darkColorScheme(
+internal val sonDarkColors = darkColorScheme(
     primary = Color(0xFFA4C8F0),
     onPrimary = Color(0xFF0B3050),
     primaryContainer = Color(0xFF1E4670),
