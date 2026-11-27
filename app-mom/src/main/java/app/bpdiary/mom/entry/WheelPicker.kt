@@ -30,6 +30,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -61,6 +63,13 @@ fun WheelPicker(
             val layout = list.layoutInfo
             val midpoint = (layout.viewportStartOffset + layout.viewportEndOffset) / 2
             layout.visibleItemsInfo.minByOrNull { abs(it.offset + it.size / 2 - midpoint) }?.index
+        }
+    }
+
+    val haptics = LocalHapticFeedback.current
+    LaunchedEffect(list) {
+        snapshotFlow { center }.drop(1).collect {
+            if (list.isScrollInProgress) haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
         }
     }
 

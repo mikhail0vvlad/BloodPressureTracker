@@ -25,6 +25,8 @@ object PdfReportWriter {
     private const val RED = 0xFFA52020.toInt()
     private const val MUTED = 0xFF46525D.toInt()
     private const val FILL = 0xFFF1F4F6.toInt()
+    private const val ZEBRA = 0xFFF8FAFB.toInt()
+    private const val FAINT = 0xFFA3ABB3.toInt()
 
     private val headers = listOf("Дата", "Время суток", "Время", "АД, мм рт. ст.", "Пульс", "Примечание")
     private val edges = floatArrayOf(0f, .17f, .31f, .42f, .59f, .70f, 1f)
@@ -85,6 +87,7 @@ object PdfReportWriter {
             style = Paint.Style.STROKE
         }
         private val fill = Paint().apply { color = FILL }
+        private val zebra = Paint().apply { color = ZEBRA }
 
         fun draw(report: Report, days: List<ReportDay>, index: Int, total: Int) {
             val top = if (index == 0) {
@@ -129,6 +132,8 @@ object PdfReportWriter {
             var y = top + HEADER_HEIGHT
             for (day in days) {
                 val end = y + ROW_HEIGHT * day.rows.size
+                // Чередующаяся подложка помогает глазу держать день целиком.
+                if (day.date.toEpochDay() % 2 == 0L) canvas.drawRect(edges.first(), y, edges.last(), end, zebra)
                 border(0, y, end)
                 text(Format.reportDay(day.date), midpoint(0), (y + end) / 2, 10f)
                 for (row in day.rows) {
@@ -138,12 +143,14 @@ object PdfReportWriter {
                     val pulse = m?.pulse?.toString() ?: MISSING_VALUE
                     for (column in 1..5) border(column, y, y + ROW_HEIGHT)
                     val center = y + ROW_HEIGHT / 2
-                    text(row.slot.labelRu, midpoint(1), center, 10f)
-                    text(time, midpoint(2), center, 10f)
-                    text(pressure, midpoint(3), center, 10f, m?.isElevated == true, if (m?.isElevated == true) RED else Color.BLACK)
-                    text(pulse, midpoint(4), center, 10f)
-                    val note = m?.note?.takeIf(String::isNotBlank) ?: MISSING_VALUE
-                    drawNote(note, edges[5] + 5f, center, (edges[6] - edges[5] - 10f).toInt())
+                    // Пустые слоты приглушены, чтобы настоящие замеры читались сразу.
+                    val ink = if (m == null) FAINT else Color.BLACK
+                    text(row.slot.labelRu, midpoint(1), center, 10f, color = ink)
+                    text(time, midpoint(2), center, 10f, color = ink)
+                    text(pressure, midpoint(3), center, 10f, m?.isElevated == true, if (m?.isElevated == true) RED else ink)
+                    text(pulse, midpoint(4), center, 10f, color = ink)
+                    val note = m?.note?.takeIf(String::isNotBlank)
+                    drawNote(note ?: MISSING_VALUE, edges[5] + 5f, center, (edges[6] - edges[5] - 10f).toInt(), if (note == null) FAINT else Color.BLACK)
                     y += ROW_HEIGHT
                 }
             }
@@ -155,8 +162,8 @@ object PdfReportWriter {
 
         private fun midpoint(column: Int) = (edges[column] + edges[column + 1]) / 2
 
-        private fun drawNote(note: String, left: Float, center: Float, width: Int) {
-            font(9f, false, Color.BLACK, Paint.Align.LEFT)
+        private fun drawNote(note: String, left: Float, center: Float, width: Int, color: Int) {
+            font(9f, false, color, Paint.Align.LEFT)
             val layout = StaticLayout.Builder.obtain(note, 0, note.length, paint, width)
                 .setIncludePad(false).setMaxLines(2).setEllipsize(TextUtils.TruncateAt.END).build()
             canvas.withTranslation(left, center - layout.height / 2f) { layout.draw(this) }

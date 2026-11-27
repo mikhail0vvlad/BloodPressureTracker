@@ -89,14 +89,14 @@ fun ListScreen(
                     item(key = "failed") { FailedCard(onRetry) }
                 }
                 if (state.measurements.isNotEmpty()) {
-                    item(key = "status") { StatusCard(state.measurements.first().takenAt, now, state.measurements.size) }
+                    item(key = "status") { StatusCard(Modifier.animateItem(), state.measurements.first().takenAt, now, state.measurements.size) }
                 } else if (!state.loading && !state.failed) {
                     item(key = "empty") { EmptyState() }
                 }
                 days.forEach { (day, measurements) ->
-                    item(key = "day-$day") { DayHeader(day, today) }
+                    item(key = "day-$day") { DayHeader(day, today, Modifier.animateItem()) }
                     items(measurements, key = Measurement::id) { measurement ->
-                        MeasurementCard(measurement, zone) { onEdit(measurement) }
+                        MeasurementCard(measurement, zone, Modifier.animateItem()) { onEdit(measurement) }
                     }
                 }
             }
@@ -105,13 +105,13 @@ fun ListScreen(
 }
 
 @Composable
-private fun StatusCard(last: Instant, now: Instant, total: Int) {
+private fun StatusCard(modifier: Modifier, last: Instant, now: Instant, total: Int) {
     val stale = Duration.between(last, now).toHours() >= 24
     val colors = MaterialTheme.colorScheme
     val container = if (stale) colors.errorContainer else colors.tertiaryContainer
     val content = if (stale) colors.onErrorContainer else colors.onTertiaryContainer
     Row(
-        Modifier.fillMaxWidth().background(container, MaterialTheme.shapes.large).padding(16.dp),
+        modifier.fillMaxWidth().background(container, MaterialTheme.shapes.large).padding(16.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -170,7 +170,7 @@ private fun EmptyState() {
 }
 
 @Composable
-private fun DayHeader(day: LocalDate, today: LocalDate) {
+private fun DayHeader(day: LocalDate, today: LocalDate, modifier: Modifier) {
     val title = when (day) {
         today -> "Сегодня"
         today.minusDays(1) -> "Вчера"
@@ -180,17 +180,17 @@ private fun DayHeader(day: LocalDate, today: LocalDate) {
         title,
         style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 6.dp, top = 12.dp),
+        modifier = modifier.padding(start = 6.dp, top = 12.dp),
     )
 }
 
 @Composable
-private fun MeasurementCard(measurement: Measurement, zone: ZoneId, onClick: () -> Unit) {
+private fun MeasurementCard(measurement: Measurement, zone: ZoneId, modifier: Modifier, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val time = Format.time(measurement.takenAt.atZone(zone).toLocalTime())
     Card(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = colors.surfaceContainerLowest),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),

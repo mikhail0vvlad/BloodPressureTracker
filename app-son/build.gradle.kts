@@ -18,6 +18,16 @@ android {
         versionName = "1.0"
     }
 
+    buildTypes {
+        release {
+            // Тот же debug-ключ: release ставится поверх debug-APK без удаления и потери данных.
+            signingConfig = signingConfigs.getByName("debug")
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+        }
+    }
+
     buildFeatures {
         compose = true
     }

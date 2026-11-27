@@ -42,6 +42,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -106,6 +107,7 @@ fun ReportScreen(
                                 if (option == PeriodChoice.CUSTOM) choosingDates = true else choice = option
                             },
                             shape = SegmentedButtonDefaults.itemShape(index, PeriodChoice.entries.size),
+                            colors = SegmentedButtonDefaults.colors(inactiveContainerColor = Color.Transparent),
                             enabled = !writing,
                         ) { Text(option.label, maxLines = 1) }
                     }
@@ -134,6 +136,7 @@ fun ReportScreen(
                             selected = format == option,
                             onClick = { format = option },
                             shape = SegmentedButtonDefaults.itemShape(index, ReportFileFormat.entries.size),
+                            colors = SegmentedButtonDefaults.colors(inactiveContainerColor = Color.Transparent),
                             enabled = !writing,
                         ) { Text(option.label) }
                     }

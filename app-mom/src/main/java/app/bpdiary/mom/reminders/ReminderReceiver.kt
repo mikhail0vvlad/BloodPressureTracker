@@ -12,6 +12,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
 import app.bpdiary.core.model.TimeSlot
+import app.bpdiary.core.ui.emoji
 import app.bpdiary.mom.MainActivity
 import app.bpdiary.mom.MomApplication
 import app.bpdiary.mom.R
@@ -70,8 +71,9 @@ class ReminderReceiver : BroadcastReceiver() {
         )
         val notification = Notification.Builder(context, REMINDER_CHANNEL)
             .setSmallIcon(R.drawable.ic_reminder)
-            .setContentTitle("Пора измерить давление")
-            .setContentText(slot.labelRu)
+            .setColor(context.getColor(R.color.mom_primary))
+            .setContentTitle("${slot.emoji} ${slot.labelRu}: пора измерить давление")
+            .setContentText("Нажмите, чтобы записать замер")
             .setContentIntent(tap)
             .setAutoCancel(true)
             .build()

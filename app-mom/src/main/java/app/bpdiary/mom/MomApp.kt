@@ -1,6 +1,13 @@
 package app.bpdiary.mom
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -140,19 +147,41 @@ private fun MomEntry(application: MomApplication, services: MomServices, reminde
     val saved = state.saved
     BackHandler(showPermissions) { showPermissions = false }
     BackHandler(saved != null && !showSettings && !showPermissions) { if (!state.busy) vm.backToEntry() }
-    when {
-        showPermissions -> SetupScreen(services.auth) {
-            showPermissions = false
-            scope.launch { ReminderScheduler.scheduleAll(application) }
+    val screen = when {
+        showPermissions -> MomScreen.PERMISSIONS
+        showSettings -> MomScreen.SETTINGS
+        saved == null -> MomScreen.ENTRY
+        else -> MomScreen.SAVED
+    }
+    var lastSaved by remember { mutableStateOf<Measurement?>(null) }
+    if (saved != null) lastSaved = saved
+    AnimatedContent(
+        targetState = screen,
+        transitionSpec = {
+            if (targetState == MomScreen.SAVED) {
+                (fadeIn(tween(220)) + scaleIn(tween(320), initialScale = 0.92f)) togetherWith fadeOut(tween(160))
+            } else {
+                fadeIn(tween(260)) togetherWith (fadeOut(tween(160)) + scaleOut(tween(200), targetScale = 0.96f))
+            }
+        },
+        label = "momScreen",
+    ) { target ->
+        when (target) {
+            MomScreen.PERMISSIONS -> SetupScreen(services.auth) {
+                showPermissions = false
+                scope.launch { ReminderScheduler.scheduleAll(application) }
+            }
+            MomScreen.SETTINGS -> HiddenSettingsScreen(
+                application.settings,
+                services,
+                onClose = { showSettings = false },
+                onOpenPermissions = { showPermissions = true },
+                onReminderChange = { scope.launch { ReminderScheduler.scheduleAll(application) } },
+            )
+            MomScreen.ENTRY -> EntryScreen(state, vm, onOpenSettings = { showSettings = true })
+            MomScreen.SAVED -> lastSaved?.let { SavedScreen(it, state, vm::undo) }
         }
-        showSettings -> HiddenSettingsScreen(
-            application.settings,
-            services,
-            onClose = { showSettings = false },
-            onOpenPermissions = { showPermissions = true },
-            onReminderChange = { scope.launch { ReminderScheduler.scheduleAll(application) } },
-        )
-        saved == null -> EntryScreen(state, vm, onOpenSettings = { showSettings = true })
-        else -> SavedScreen(saved, state, vm::undo)
     }
 }
+
+private enum class MomScreen { PERMISSIONS, SETTINGS, ENTRY, SAVED }

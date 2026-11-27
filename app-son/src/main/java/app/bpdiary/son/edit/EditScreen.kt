@@ -38,8 +38,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -54,6 +56,8 @@ fun EditScreen(vm: EditViewModel, onClose: () -> Unit) {
     val context = LocalContext.current
     val state by vm.state.collectAsState()
     var confirm by remember { mutableStateOf(false) }
+    // Текст держим прямо в Compose: асинхронный StateFlow сбивает набор у клавиатур с подсказками.
+    var note by rememberSaveable { mutableStateOf(state.note) }
 
     BpScreen("Правка замера", onBack = onClose) { padding ->
         Column(
@@ -86,6 +90,7 @@ fun EditScreen(vm: EditViewModel, onClose: () -> Unit) {
                             selected = slot == state.slot,
                             onClick = { vm.update { it.copy(slot = slot) } },
                             shape = SegmentedButtonDefaults.itemShape(index, TimeSlot.entries.size),
+                        colors = SegmentedButtonDefaults.colors(inactiveContainerColor = Color.Transparent),
                         ) { Text(slot.labelRu) }
                     }
                 }
@@ -105,8 +110,8 @@ fun EditScreen(vm: EditViewModel, onClose: () -> Unit) {
             }
             SectionCard(title = "Заметка") {
                 OutlinedTextField(
-                    value = state.note,
-                    onValueChange = { value -> vm.update { it.copy(note = value) } },
+                    value = note,
+                    onValueChange = { value -> note = value; vm.update { it.copy(note = value) } },
                     placeholder = { Text("Например: после лекарства") },
                     shape = MaterialTheme.shapes.medium,
                     modifier = Modifier.fillMaxWidth(),

@@ -147,7 +147,7 @@ private fun SetupStep(number: Int, title: String, detail: String, done: Boolean,
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 6.dp))
                 if (done) {
-                    Text("Готово", color = colors.primary)
+                    Text("Сделано", color = colors.primary)
                 } else {
                     Text(detail, color = colors.onSurfaceVariant)
                     FilledTonalButton(onClick = onOpen) { Text(action) }

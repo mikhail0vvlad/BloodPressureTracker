@@ -1,6 +1,14 @@
 package app.bpdiary.son
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -8,6 +16,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -73,9 +82,39 @@ private val sonColors = lightColorScheme(
     onErrorContainer = Color(0xFF5C1210),
 )
 
+private val sonDarkColors = darkColorScheme(
+    primary = Color(0xFFA4C8F0),
+    onPrimary = Color(0xFF0B3050),
+    primaryContainer = Color(0xFF1E4670),
+    onPrimaryContainer = Color(0xFFD5E3F4),
+    secondary = Color(0xFFB9C7D8),
+    secondaryContainer = Color(0xFF2C3846),
+    onSecondaryContainer = Color(0xFFDDE6F1),
+    tertiary = Color(0xFF8FD5B2),
+    tertiaryContainer = Color(0xFF15402C),
+    onTertiaryContainer = Color(0xFFC6F0D9),
+    background = Color(0xFF0F1318),
+    onBackground = Color(0xFFE1E5EB),
+    surface = Color(0xFF0F1318),
+    onSurface = Color(0xFFE1E5EB),
+    surfaceVariant = Color(0xFF333B45),
+    onSurfaceVariant = Color(0xFFAEB8C4),
+    surfaceContainerLowest = Color(0xFF1A2028),
+    surfaceContainerLow = Color(0xFF161B21),
+    surfaceContainer = Color(0xFF222932),
+    surfaceContainerHigh = Color(0xFF29313A),
+    surfaceContainerHighest = Color(0xFF313943),
+    outline = Color(0xFF87919D),
+    outlineVariant = Color(0xFF3A434E),
+    error = Color(0xFFFFB4AB),
+    onError = Color(0xFF690005),
+    errorContainer = Color(0xFF5C1A16),
+    onErrorContainer = Color(0xFFFFDAD6),
+)
+
 @Composable
 fun SonApp(firebase: FirebaseApp?) {
-    BpTheme(sonColors) {
+    BpTheme(if (isSystemInDarkTheme()) sonDarkColors else sonColors) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Box(Modifier.safeDrawingPadding()) {
                 if (firebase == null) {
@@ -106,7 +145,7 @@ private fun Diary(repo: MeasurementRepository, onSignOut: () -> Unit) {
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var now by remember { mutableStateOf(Instant.now()) }
     val zone = ZoneId.systemDefault()
-    val back = { screen = Screen.LIST; selectedId = null }
+    val back = { screen = Screen.LIST }
     BackHandler(screen != Screen.LIST, onBack = back)
 
     LaunchedEffect(Unit) {
@@ -116,30 +155,45 @@ private fun Diary(repo: MeasurementRepository, onSignOut: () -> Unit) {
         }
     }
 
-    when (screen) {
-        Screen.LIST -> ListScreen(
-            state, now, zone,
-            onEdit = { selectedId = it.id; screen = Screen.EDIT },
-            onReport = { screen = Screen.REPORT },
-            onSettings = { screen = Screen.SETTINGS },
-            onRetry = vm::retry,
-        )
-        Screen.EDIT -> {
-            val selected = state.measurements.find { it.id == selectedId }
-            if (selected == null) {
-                Placeholder(if (state.loading) "Загружаем замер…" else "Замер недоступен", back)
-            } else {
-                val editor = remember(selected.id) { EditViewModel(repo, selected, zone) }
-                EditScreen(editor, back)
+    AnimatedContent(
+        targetState = screen,
+        transitionSpec = {
+            val forward = initialState == Screen.LIST || (initialState == Screen.REPORT && targetState == Screen.SETTINGS)
+            val enter = slideInHorizontally(tween(300)) { if (forward) it / 4 else -it / 4 } + fadeIn(tween(300))
+            val exit = slideOutHorizontally(tween(300)) { if (forward) -it / 4 else it / 4 } + fadeOut(tween(200))
+            enter togetherWith exit
+        },
+        label = "sonScreen",
+    ) { target ->
+        when (target) {
+            Screen.LIST -> ListScreen(
+                state, now, zone,
+                onEdit = { selectedId = it.id; screen = Screen.EDIT },
+                onReport = { screen = Screen.REPORT },
+                onSettings = { screen = Screen.SETTINGS },
+                onRetry = vm::retry,
+            )
+            Screen.EDIT -> {
+                val found = state.measurements.find { it.id == selectedId }
+                val kept = remember(selectedId) { mutableStateOf(found) }
+                if (found != null) kept.value = found
+                // Пока экран уезжает после удаления, показываем последнюю версию записи.
+                val selected = if (target == screen) found else kept.value
+                if (selected == null) {
+                    Placeholder(if (state.loading) "Загружаем замер…" else "Замер недоступен", back)
+                } else {
+                    val editor = remember(selected.id) { EditViewModel(repo, selected, zone) }
+                    EditScreen(editor, back)
+                }
             }
+            Screen.REPORT -> ReportScreen(
+                state, patientName, zone,
+                onOpenSettings = { screen = Screen.SETTINGS },
+                onClose = back,
+                today = now.atZone(zone).toLocalDate(),
+            )
+            Screen.SETTINGS -> SettingsScreen(settings, patientName, onSignOut, back)
         }
-        Screen.REPORT -> ReportScreen(
-            state, patientName, zone,
-            onOpenSettings = { screen = Screen.SETTINGS },
-            onClose = back,
-            today = now.atZone(zone).toLocalDate(),
-        )
-        Screen.SETTINGS -> SettingsScreen(settings, patientName, onSignOut, back)
     }
 }
 

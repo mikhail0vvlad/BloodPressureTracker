@@ -1,7 +1,21 @@
 package app.bpdiary.mom.entry
 
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -45,6 +59,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 fun EntryScreen(state: EntryState, vm: EntryViewModel, onOpenSettings: () -> Unit) {
     val openSettings by rememberUpdatedState(onOpenSettings)
     val wheelsScrolling = remember { mutableStateListOf(false, false, false) }
+    val haptics = LocalHapticFeedback.current
+    val saveInteraction = remember { MutableInteractionSource() }
+    val savePressed by saveInteraction.collectIsPressedAsState()
+    val saveScale by animateFloatAsState(if (savePressed) 0.96f else 1f, label = "saveScale")
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.SpaceEvenly,
@@ -54,7 +72,10 @@ fun EntryScreen(state: EntryState, vm: EntryViewModel, onOpenSettings: () -> Uni
             Modifier.fillMaxWidth().pointerInput(vm) {
                 detectTapGestures(onPress = {
                     when (withTimeoutOrNull(3_000) { tryAwaitRelease() }) {
-                        true -> vm.cycleSlot()
+                        true -> {
+                        haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                        vm.cycleSlot()
+                    }
                         null -> openSettings()
                         false -> Unit
                     }
@@ -71,13 +92,25 @@ fun EntryScreen(state: EntryState, vm: EntryViewModel, onOpenSettings: () -> Uni
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(state.slot.emoji, fontSize = 36.sp)
-                Text(
-                    state.slot.labelRu,
-                    fontSize = 46.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
+                AnimatedContent(
+                    targetState = state.slot,
+                    transitionSpec = {
+                        (slideInVertically(tween(280)) { it / 2 } + fadeIn(tween(280))) togetherWith
+                            (slideOutVertically(tween(200)) { -it / 2 } + fadeOut(tween(160))) using
+                            SizeTransform(clip = false)
+                    },
+                    label = "slot",
+                ) { slot ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(slot.emoji, fontSize = 36.sp)
+                        Text(
+                            slot.labelRu,
+                            fontSize = 46.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                }
             }
             Text(
                 Format.dayHeader(state.now),
@@ -114,7 +147,8 @@ fun EntryScreen(state: EntryState, vm: EntryViewModel, onOpenSettings: () -> Uni
         Button(
             enabled = !state.busy && wheelsScrolling.none { it },
             onClick = vm::save,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 88.dp),
+            interactionSource = saveInteraction,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 88.dp).scale(saveScale),
             shape = RoundedCornerShape(30.dp),
             elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp, pressedElevation = 1.dp),
         ) {

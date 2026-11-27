@@ -2,7 +2,13 @@ package app.bpdiary.mom.entry
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,9 +46,15 @@ import app.bpdiary.core.model.Measurement
 @Composable
 fun SavedScreen(measurement: Measurement, state: EntryState, onUndo: () -> Unit) {
     val colors = MaterialTheme.colorScheme
+    val haptics = LocalHapticFeedback.current
     val pop = remember { Animatable(0.5f) }
-    LaunchedEffect(Unit) {
+    val undoLeft = remember(measurement.id) { Animatable(1f) }
+    LaunchedEffect(measurement.id) {
+        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
         pop.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessLow))
+    }
+    LaunchedEffect(measurement.id) {
+        undoLeft.animateTo(0f, tween(durationMillis = 60_000, easing = LinearEasing))
     }
     Column(
         Modifier.fillMaxSize().padding(24.dp),
@@ -88,12 +100,25 @@ fun SavedScreen(measurement: Measurement, state: EntryState, onUndo: () -> Unit)
             Text("Не получилось отменить запись.", fontSize = 22.sp, color = colors.error, textAlign = TextAlign.Center)
         }
         if (state.undoAvailable) {
-            OutlinedButton(
-                enabled = !state.busy,
-                onClick = onUndo,
-                shape = RoundedCornerShape(24.dp),
-                modifier = Modifier.heightIn(min = 64.dp).fillMaxWidth(0.7f),
-            ) { Text("Отменить", fontSize = 24.sp) }
+            Column(
+                Modifier.fillMaxWidth(0.7f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                OutlinedButton(
+                    enabled = !state.busy,
+                    onClick = onUndo,
+                    shape = RoundedCornerShape(24.dp),
+                    modifier = Modifier.heightIn(min = 64.dp).fillMaxWidth(),
+                ) { Text("Отменить", fontSize = 24.sp) }
+                LinearProgressIndicator(
+                    progress = { undoLeft.value },
+                    modifier = Modifier.fillMaxWidth(0.6f).height(4.dp).clearAndSetSemantics {},
+                    color = colors.primary.copy(alpha = 0.45f),
+                    trackColor = colors.outlineVariant.copy(alpha = 0.4f),
+                    drawStopIndicator = {},
+                )
+            }
         }
     }
 }
