@@ -33,6 +33,7 @@ import app.bpdiary.son.edit.EditScreen
 import app.bpdiary.son.edit.EditViewModel
 import app.bpdiary.son.list.ListScreen
 import app.bpdiary.son.list.ListViewModel
+import app.bpdiary.son.report.ReportScreen
 import app.bpdiary.son.settings.SettingsScreen
 import app.bpdiary.son.settings.SonSettings
 import app.bpdiary.son.settings.sonSettingsStore
@@ -112,7 +113,12 @@ private fun Diary(repo: MeasurementRepository, onSignOut: () -> Unit) {
                 EditScreen(editor, back)
             }
         }
-        Screen.REPORT -> Placeholder("Отчёт", back)
+        Screen.REPORT -> ReportScreen(
+            state, patientName, zone,
+            onOpenSettings = { screen = Screen.SETTINGS },
+            onClose = back,
+            today = now.atZone(zone).toLocalDate(),
+        )
         Screen.SETTINGS -> SettingsScreen(settings, patientName, onSignOut, back)
     }
 }
