@@ -1,6 +1,7 @@
 package app.bpdiary.mom
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -9,25 +10,30 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import app.bpdiary.core.auth.AuthRepository
-import app.bpdiary.core.data.FirestoreMeasurementRepository
+import app.bpdiary.core.model.Measurement
 import app.bpdiary.core.ui.LoginScreen
 import app.bpdiary.mom.entry.EntryScreen
 import app.bpdiary.mom.entry.EntryViewModel
 import app.bpdiary.mom.entry.SavedScreen
-import com.google.firebase.FirebaseApp
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FirebaseFirestore
+import app.bpdiary.mom.settings.HiddenSettingsScreen
+import app.bpdiary.mom.settings.MomSettings
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import java.time.Clock
 import java.time.ZoneId
 
@@ -42,31 +48,48 @@ private val momColors = lightColorScheme(
 )
 
 @Composable
-fun MomApp(firebase: FirebaseApp?) {
+fun MomApp(application: MomApplication) {
     MaterialTheme(colorScheme = momColors) {
         Surface(Modifier.fillMaxSize()) {
-            androidx.compose.foundation.layout.Box(Modifier.safeDrawingPadding()) {
-                if (firebase == null) {
+            Box(Modifier.safeDrawingPadding()) {
+                val services = application.services
+                if (services == null) {
                     Text("Для первого запуска нужна настройка Firebase.", Modifier.padding(24.dp))
                 } else {
-                    val auth = remember(firebase) { AuthRepository(FirebaseAuth.getInstance(firebase)) }
-                    val repo = remember(firebase) { FirestoreMeasurementRepository(FirebaseFirestore.getInstance(firebase)) }
-                    DisposableEffect(auth) { onDispose(auth::close) }
-                    val signedIn by auth.signedIn.collectAsState()
-                    if (signedIn) MomEntry(repo) else LoginScreen(auth::signIn, "Настройка дневника")
+                    val setupDone by application.settings.setupDone.collectAsState(initial = null)
+                    val signedIn by services.auth.signedIn.collectAsState()
+                    LaunchedEffect(setupDone, signedIn) {
+                        if (setupDone == false && signedIn) application.settings.finishSetup()
+                    }
+                    when (setupDone) {
+                        true -> MomEntry(services, application.settings)
+                        false -> if (!signedIn) LoginScreen(services.auth::signIn, "Настройка дневника")
+                        null -> Unit
+                    }
                 }
             }
         }
     }
 }
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @Composable
-private fun MomEntry(repo: FirestoreMeasurementRepository) {
+private fun MomEntry(services: MomServices, settings: MomSettings) {
     val scope = rememberCoroutineScope()
-    val vm = remember(repo) {
-        EntryViewModel(repo, repo::put, repo::delete, Clock.systemUTC(), ZoneId.systemDefault(), scope)
+    val vm = remember(services) {
+        val remote = services.auth.signedIn.flatMapLatest { signedIn ->
+            if (signedIn) services.repo.observeLatest().catch { emit(null) } else flowOf(null)
+        }
+        val latest = combine(remote, services.outbox.loadedPending) { last, pending ->
+            (pending + listOfNotNull(last)).maxByOrNull(Measurement::takenAt)
+        }
+        EntryViewModel(
+            services.repo, services.outbox, services.outbox, Clock.systemUTC(), ZoneId.systemDefault(), scope,
+            latest = latest,
+        )
     }
     val state by vm.state.collectAsState()
+    var showSettings by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(vm) {
         while (true) {
             vm.tick()
@@ -74,6 +97,10 @@ private fun MomEntry(repo: FirestoreMeasurementRepository) {
         }
     }
     val saved = state.saved
-    BackHandler(saved != null, onBack = vm::backToEntry)
-    if (saved == null) EntryScreen(state, vm) else SavedScreen(saved, state.undoAvailable, vm::undo)
+    BackHandler(saved != null && !showSettings) { if (!state.busy) vm.backToEntry() }
+    when {
+        showSettings -> HiddenSettingsScreen(settings, services, onClose = { showSettings = false })
+        saved == null -> EntryScreen(state, vm, onOpenSettings = { showSettings = true })
+        else -> SavedScreen(saved, state, vm::undo)
+    }
 }

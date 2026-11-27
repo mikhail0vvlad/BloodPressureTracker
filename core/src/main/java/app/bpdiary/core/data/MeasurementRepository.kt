@@ -8,6 +8,8 @@ interface MeasurementRepository {
     fun newId(): String
     fun put(m: Measurement)
     fun update(m: Measurement) = put(m)
+    suspend fun confirmPut(m: Measurement, retry: Boolean) = put(m)
+    suspend fun confirmDelete(id: String) = delete(id)
     fun delete(id: String)
     fun observeAll(): Flow<List<Measurement>>
     fun observeLatest(): Flow<Measurement?>

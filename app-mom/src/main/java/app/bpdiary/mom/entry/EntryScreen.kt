@@ -1,6 +1,6 @@
 package app.bpdiary.mom.entry
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,24 +14,41 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.bpdiary.core.model.Ranges
 import app.bpdiary.core.ui.Format
+import kotlinx.coroutines.withTimeoutOrNull
 
 @Composable
-fun EntryScreen(state: EntryState, vm: EntryViewModel) {
+fun EntryScreen(state: EntryState, vm: EntryViewModel, onOpenSettings: () -> Unit) {
+    val openSettings by rememberUpdatedState(onOpenSettings)
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 24.dp),
         verticalArrangement = Arrangement.SpaceEvenly,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(
-            Modifier.fillMaxWidth().clickable(onClick = vm::cycleSlot).padding(vertical = 12.dp),
+            Modifier.fillMaxWidth().pointerInput(vm) {
+                detectTapGestures(onPress = {
+                    when (withTimeoutOrNull(3_000) { tryAwaitRelease() }) {
+                        true -> vm.cycleSlot()
+                        null -> openSettings()
+                        false -> Unit
+                    }
+                })
+            }.semantics {
+                onClick(label = "Сменить время суток") { vm.cycleSlot(); true }
+            }.padding(vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(state.slot.labelRu, fontSize = 46.sp, fontWeight = FontWeight.Bold)
@@ -50,7 +67,11 @@ fun EntryScreen(state: EntryState, vm: EntryViewModel) {
             WheelPicker(Ranges.DIASTOLIC, state.reading.diastolic, vm::setDiastolic, "Нижнее", Modifier.weight(1f))
             WheelPicker(Ranges.PULSE, state.reading.pulse, vm::setPulse, "Пульс", Modifier.weight(1f))
         }
+        if (state.localError) {
+            Text("Не получилось сохранить на телефоне. Попробуйте ещё раз.", fontSize = 22.sp)
+        }
         Button(
+            enabled = !state.busy,
             onClick = vm::save,
             modifier = Modifier.fillMaxWidth().heightIn(min = 80.dp),
         ) {

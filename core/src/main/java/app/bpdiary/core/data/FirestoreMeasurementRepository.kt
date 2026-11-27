@@ -30,8 +30,18 @@ class FirestoreMeasurementRepository(
         create(m).logFailure()
     }
 
-    suspend fun confirmPut(m: Measurement) {
-        create(m).await()
+    override suspend fun confirmPut(m: Measurement, retry: Boolean) {
+        if (!retry) {
+            create(m).await()
+            return
+        }
+        // A replay must preserve any edits made after the first write reached the server.
+        val document = collection.document(m.id)
+        firestore.runTransaction { transaction ->
+            if (!transaction.get(document).exists()) {
+                transaction.set(document, MeasurementMapper.toMap(m, isNew = true))
+            }
+        }.await()
     }
 
     override fun update(m: Measurement) {
@@ -42,7 +52,7 @@ class FirestoreMeasurementRepository(
         collection.document(id).delete().logFailure()
     }
 
-    suspend fun confirmDelete(id: String) {
+    override suspend fun confirmDelete(id: String) {
         collection.document(id).delete().await()
     }
 

@@ -6,7 +6,9 @@ import app.bpdiary.core.model.Ranges
 import app.bpdiary.core.model.Reading
 import app.bpdiary.core.model.TimeSlot
 import app.bpdiary.core.model.initialReading
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -23,10 +25,12 @@ import java.time.ZonedDateTime
 
 fun interface Saver {
     fun save(m: Measurement)
+    suspend fun saveLocally(m: Measurement) = save(m)
 }
 
 fun interface Remover {
     fun remove(id: String)
+    suspend fun removeLocally(id: String) = remove(id)
 }
 
 data class EntryState(
@@ -35,6 +39,8 @@ data class EntryState(
     val slotManual: Boolean,
     val reading: Reading,
     val saved: Measurement? = null,
+    val busy: Boolean = false,
+    val localError: Boolean = false,
 ) {
     val undoAvailable: Boolean get() = saved != null
 }
@@ -101,27 +107,50 @@ class EntryViewModel(
 
     fun save() {
         val current = state.value
-        if (current.saved != null) return
+        if (current.saved != null || current.busy) return
         val now = clock.instant().atZone(zone)
         val slot = if (current.slotManual) current.slot else TimeSlot.of(now.toLocalTime())
         val (systolic, diastolic, pulse) = current.reading
         val measurement = Measurement(repo.newId(), systolic, diastolic, pulse, now.toInstant(), slot)
-        saver.save(measurement)
-        systolicChanged = true
-        diastolicChanged = true
-        pulseChanged = true
-        mutableState.value = current.copy(now = now, slot = slot, saved = measurement)
-        undoTimer = scope.launch {
-            delay(60_000)
-            backToEntry()
+        mutableState.value = current.copy(busy = true, localError = false)
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                saver.saveLocally(measurement)
+                systolicChanged = true
+                diastolicChanged = true
+                pulseChanged = true
+                mutableState.update {
+                    it.copy(now = now, slot = slot, reading = current.reading, saved = measurement, busy = false)
+                }
+                undoTimer = scope.launch {
+                    delay(60_000)
+                    if (!state.value.busy) backToEntry()
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                mutableState.update { it.copy(busy = false, localError = true) }
+            }
         }
     }
 
     fun undo() {
-        val saved = state.value.saved ?: return
-        remover.remove(saved.id)
-        clearSaved()
-        tick()
+        val current = state.value
+        val saved = current.saved ?: return
+        if (current.busy) return
+        mutableState.value = current.copy(busy = true, localError = false)
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                remover.removeLocally(saved.id)
+                clearSaved()
+                tick()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (undoTimer?.isActive != true) backToEntry()
+                mutableState.update { it.copy(busy = false, localError = true) }
+            }
+        }
     }
 
     fun backToEntry() {
@@ -133,6 +162,6 @@ class EntryViewModel(
     private fun clearSaved() {
         undoTimer?.cancel()
         undoTimer = null
-        mutableState.update { it.copy(saved = null) }
+        mutableState.update { it.copy(saved = null, busy = false, localError = false) }
     }
 }

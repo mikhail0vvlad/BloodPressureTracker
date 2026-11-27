@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.sp
 import app.bpdiary.core.model.Measurement
 
 @Composable
-fun SavedScreen(measurement: Measurement, undoAvailable: Boolean, onUndo: () -> Unit) {
+fun SavedScreen(measurement: Measurement, state: EntryState, onUndo: () -> Unit) {
     Column(
         Modifier.fillMaxSize().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -41,8 +41,11 @@ fun SavedScreen(measurement: Measurement, undoAvailable: Boolean, onUndo: () -> 
             textAlign = TextAlign.Center,
             fontSize = 25.sp,
         )
-        if (undoAvailable) {
-            OutlinedButton(onClick = onUndo) { Text("Отменить", fontSize = 22.sp) }
+        if (state.localError) {
+            Text("Не получилось отменить запись.", fontSize = 22.sp)
+        }
+        if (state.undoAvailable) {
+            OutlinedButton(enabled = !state.busy, onClick = onUndo) { Text("Отменить", fontSize = 22.sp) }
         }
     }
 }
