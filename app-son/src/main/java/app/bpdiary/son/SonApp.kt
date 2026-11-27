@@ -23,6 +23,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import app.bpdiary.core.auth.AuthRepository
 import app.bpdiary.core.data.MeasurementRepository
@@ -32,6 +33,9 @@ import app.bpdiary.son.edit.EditScreen
 import app.bpdiary.son.edit.EditViewModel
 import app.bpdiary.son.list.ListScreen
 import app.bpdiary.son.list.ListViewModel
+import app.bpdiary.son.settings.SettingsScreen
+import app.bpdiary.son.settings.SonSettings
+import app.bpdiary.son.settings.sonSettingsStore
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -60,7 +64,7 @@ fun SonApp(firebase: FirebaseApp?) {
                     val repo = remember(firebase) { FirestoreMeasurementRepository(FirebaseFirestore.getInstance(firebase)) }
                     DisposableEffect(auth) { onDispose(auth::close) }
                     val signedIn by auth.signedIn.collectAsState()
-                    if (signedIn) Diary(repo) else LoginScreen(auth::signIn, "Давление — отчёты")
+                    if (signedIn) Diary(repo, auth::signOut) else LoginScreen(auth::signIn, "Давление — отчёты")
                 }
             }
         }
@@ -70,7 +74,10 @@ fun SonApp(firebase: FirebaseApp?) {
 private enum class Screen { LIST, EDIT, REPORT, SETTINGS }
 
 @Composable
-private fun Diary(repo: MeasurementRepository) {
+private fun Diary(repo: MeasurementRepository, onSignOut: () -> Unit) {
+    val context = LocalContext.current.applicationContext
+    val settings = remember(context) { SonSettings(context.sonSettingsStore) }
+    val patientName by settings.patientName.collectAsState(initial = null)
     val scope = rememberCoroutineScope()
     val vm = remember(repo) { ListViewModel(repo, scope) }
     val state by vm.state.collectAsState()
@@ -106,7 +113,7 @@ private fun Diary(repo: MeasurementRepository) {
             }
         }
         Screen.REPORT -> Placeholder("Отчёт", back)
-        Screen.SETTINGS -> Placeholder("Настройки", back)
+        Screen.SETTINGS -> SettingsScreen(settings, patientName, onSignOut, back)
     }
 }
 
