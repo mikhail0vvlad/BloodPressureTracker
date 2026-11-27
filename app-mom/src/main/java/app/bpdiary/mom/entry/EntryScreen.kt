@@ -24,7 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import app.bpdiary.core.ui.emoji
+import app.bpdiary.core.ui.SlotIcon
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -102,7 +102,7 @@ fun EntryScreen(state: EntryState, vm: EntryViewModel, onOpenSettings: () -> Uni
                     label = "slot",
                 ) { slot ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(slot.emoji, fontSize = 36.sp)
+                        SlotIcon(slot, size = 46.dp)
                         Text(
                             slot.labelRu,
                             fontSize = 46.sp,

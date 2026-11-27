@@ -5,5 +5,8 @@
         <activity
             android:name=".LoginPreviewActivity"
             android:exported="true" />
+        <activity
+            android:name=".SlotIconPreviewActivity"
+            android:exported="true" />
     </application>
 </manifest>

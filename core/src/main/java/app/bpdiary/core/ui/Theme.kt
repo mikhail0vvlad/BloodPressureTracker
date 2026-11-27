@@ -8,7 +8,6 @@ import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import app.bpdiary.core.model.TimeSlot
 
 private val bpShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
@@ -34,10 +33,3 @@ private val bpTypography = base.copy(
 fun BpTheme(colors: ColorScheme, content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = colors, shapes = bpShapes, typography = bpTypography, content = content)
 }
-
-val TimeSlot.emoji: String
-    get() = when (this) {
-        TimeSlot.MORNING -> "🌅"
-        TimeSlot.DAY -> "☀️"
-        TimeSlot.EVENING -> "🌙"
-    }

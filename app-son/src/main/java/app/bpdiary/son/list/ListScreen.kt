@@ -42,7 +42,7 @@ import androidx.compose.ui.unit.sp
 import app.bpdiary.core.model.Measurement
 import app.bpdiary.core.ui.BpScreen
 import app.bpdiary.core.ui.Format
-import app.bpdiary.core.ui.emoji
+import app.bpdiary.core.ui.SlotIcon
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -204,7 +204,7 @@ private fun MeasurementCard(measurement: Measurement, zone: ZoneId, modifier: Mo
                 Modifier.size(48.dp).background(colors.secondaryContainer, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(measurement.slot.emoji, fontSize = 22.sp)
+                SlotIcon(measurement.slot, size = 30.dp)
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(

@@ -17,7 +17,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import app.bpdiary.core.ui.BpScreen
 import app.bpdiary.core.ui.SectionCard
-import app.bpdiary.core.ui.emoji
+import app.bpdiary.core.ui.SlotIcon
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -84,7 +84,10 @@ fun HiddenSettingsScreen(
                     for (slot in TimeSlot.entries) {
                         val time = times.getValue(slot)
                         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                            Text("${slot.emoji}  ${slot.labelRu}", style = MaterialTheme.typography.titleMedium)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                SlotIcon(slot, size = 28.dp)
+                                Text(slot.labelRu, style = MaterialTheme.typography.titleMedium)
+                            }
                             FilledTonalButton(onClick = {
                                 TimePickerDialog(context, { _, hour, minute ->
                                     scope.launch {
