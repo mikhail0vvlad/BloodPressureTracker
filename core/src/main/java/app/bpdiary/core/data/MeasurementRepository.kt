@@ -1,0 +1,16 @@
+package app.bpdiary.core.data
+
+import app.bpdiary.core.model.Measurement
+import kotlinx.coroutines.flow.Flow
+import java.time.Instant
+
+interface MeasurementRepository {
+    fun newId(): String
+    fun put(m: Measurement)
+    fun update(m: Measurement) = put(m)
+    fun delete(id: String)
+    fun observeAll(): Flow<List<Measurement>>
+    fun observeLatest(): Flow<Measurement?>
+    suspend fun cachedBetween(from: Instant, to: Instant): List<Measurement>
+    suspend fun awaitPendingWrites(timeoutMs: Long): Boolean
+}
