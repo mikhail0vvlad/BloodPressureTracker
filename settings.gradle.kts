@@ -14,4 +14,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "BloodPressureTracker"
-include(":app")
+include(":core", ":app-mom", ":app-son")
