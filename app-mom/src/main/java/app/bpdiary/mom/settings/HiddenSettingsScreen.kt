@@ -39,7 +39,8 @@ fun HiddenSettingsScreen(
     settings: MomSettings,
     services: MomServices,
     onClose: () -> Unit,
-    onReminderChange: () -> Unit = {},
+    onOpenPermissions: () -> Unit,
+    onReminderChange: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -80,6 +81,7 @@ fun HiddenSettingsScreen(
                     }) { Text(Format.time(time)) }
                 }
             }
+            TextButton(onClick = onOpenPermissions) { Text("Разрешения для напоминаний") }
             Text(if (signedIn) "Вход выполнен" else "Не выполнен вход — записи копятся на телефоне: $pending")
             if (signedIn && pending > 0) Text("Ожидают отправки: $pending")
             if (signedIn) {

@@ -22,18 +22,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import app.bpdiary.core.model.Measurement
-import app.bpdiary.core.ui.LoginScreen
 import app.bpdiary.mom.entry.EntryScreen
 import app.bpdiary.mom.entry.EntryViewModel
 import app.bpdiary.mom.entry.SavedScreen
+import app.bpdiary.mom.reminders.ReminderScheduler
 import app.bpdiary.mom.settings.HiddenSettingsScreen
-import app.bpdiary.mom.settings.MomSettings
+import app.bpdiary.mom.setup.SetupScreen
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.ZoneId
 
@@ -48,7 +50,7 @@ private val momColors = lightColorScheme(
 )
 
 @Composable
-fun MomApp(application: MomApplication) {
+internal fun MomApp(application: MomApplication, reminder: ReminderOpen?) {
     MaterialTheme(colorScheme = momColors) {
         Surface(Modifier.fillMaxSize()) {
             Box(Modifier.safeDrawingPadding()) {
@@ -57,13 +59,15 @@ fun MomApp(application: MomApplication) {
                     Text("Для первого запуска нужна настройка Firebase.", Modifier.padding(24.dp))
                 } else {
                     val setupDone by application.settings.setupDone.collectAsState(initial = null)
-                    val signedIn by services.auth.signedIn.collectAsState()
-                    LaunchedEffect(setupDone, signedIn) {
-                        if (setupDone == false && signedIn) application.settings.finishSetup()
-                    }
+                    val scope = rememberCoroutineScope()
                     when (setupDone) {
-                        true -> MomEntry(services, application.settings)
-                        false -> if (!signedIn) LoginScreen(services.auth::signIn, "Настройка дневника")
+                        true -> MomEntry(application, services, reminder)
+                        false -> SetupScreen(services.auth) {
+                            scope.launch {
+                                application.settings.finishSetup()
+                                ReminderScheduler.scheduleAll(application)
+                            }
+                        }
                         null -> Unit
                     }
                 }
@@ -74,7 +78,7 @@ fun MomApp(application: MomApplication) {
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @Composable
-private fun MomEntry(services: MomServices, settings: MomSettings) {
+private fun MomEntry(application: MomApplication, services: MomServices, reminder: ReminderOpen?) {
     val scope = rememberCoroutineScope()
     val vm = remember(services) {
         val remote = services.auth.signedIn.flatMapLatest { signedIn ->
@@ -85,11 +89,21 @@ private fun MomEntry(services: MomServices, settings: MomSettings) {
         }
         EntryViewModel(
             services.repo, services.outbox, services.outbox, Clock.systemUTC(), ZoneId.systemDefault(), scope,
+            initialSlot = reminder?.slot,
             latest = latest,
         )
     }
     val state by vm.state.collectAsState()
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showPermissions by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(reminder) {
+        if (reminder != null) {
+            vm.state.first { !it.busy }
+            showPermissions = false
+            showSettings = false
+            vm.selectReminderSlot(reminder.slot)
+        }
+    }
     LaunchedEffect(vm) {
         while (true) {
             vm.tick()
@@ -97,9 +111,20 @@ private fun MomEntry(services: MomServices, settings: MomSettings) {
         }
     }
     val saved = state.saved
-    BackHandler(saved != null && !showSettings) { if (!state.busy) vm.backToEntry() }
+    BackHandler(showPermissions) { showPermissions = false }
+    BackHandler(saved != null && !showSettings && !showPermissions) { if (!state.busy) vm.backToEntry() }
     when {
-        showSettings -> HiddenSettingsScreen(settings, services, onClose = { showSettings = false })
+        showPermissions -> SetupScreen(services.auth) {
+            showPermissions = false
+            scope.launch { ReminderScheduler.scheduleAll(application) }
+        }
+        showSettings -> HiddenSettingsScreen(
+            application.settings,
+            services,
+            onClose = { showSettings = false },
+            onOpenPermissions = { showPermissions = true },
+            onReminderChange = { scope.launch { ReminderScheduler.scheduleAll(application) } },
+        )
         saved == null -> EntryScreen(state, vm, onOpenSettings = { showSettings = true })
         else -> SavedScreen(saved, state, vm::undo)
     }

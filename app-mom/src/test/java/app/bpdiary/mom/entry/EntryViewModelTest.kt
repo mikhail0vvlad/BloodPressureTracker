@@ -99,6 +99,18 @@ class EntryViewModelTest {
         assertNull(vm.state.value.saved)
     }
 
+    @Test fun notificationSlotStaysManualAtSave() = runTest {
+        val vm = EntryViewModel(
+            repo, { saved.add(it) }, { removed.add(it) }, clock, zone, backgroundScope,
+            initialSlot = TimeSlot.EVENING,
+        )
+        assertTrue(vm.state.value.slotManual)
+        assertEquals(TimeSlot.EVENING, vm.state.value.slot)
+        vm.tick()
+        vm.save()
+        assertEquals(TimeSlot.EVENING, saved.single().slot)
+    }
+
     private fun vm(scope: CoroutineScope) =
         EntryViewModel(repo, { saved.add(it) }, { removed.add(it) }, clock, zone, scope)
 

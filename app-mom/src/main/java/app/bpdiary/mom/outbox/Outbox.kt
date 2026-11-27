@@ -82,8 +82,7 @@ class Outbox(
     fun latestPending(): Measurement? = items.value.orEmpty().mapNotNull(OutboxItem::measurement)
         .maxByOrNull(Measurement::takenAt)
 
-    suspend fun pendingMeasurements(): List<Measurement> =
-        lock.withLock { load().mapNotNull(OutboxItem::measurement) }
+    suspend fun pendingChanges(): List<OutboxItem> = lock.withLock { load() }
 
     suspend fun awaitEmpty() {
         lock.withLock { load() }

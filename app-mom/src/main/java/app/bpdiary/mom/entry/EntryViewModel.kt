@@ -52,11 +52,12 @@ class EntryViewModel(
     private val clock: Clock,
     private val zone: ZoneId,
     private val scope: CoroutineScope,
+    initialSlot: TimeSlot? = null,
     latest: Flow<Measurement?> = repo.observeLatest(),
 ) {
     private val startedAt = clock.instant().atZone(zone)
     private val mutableState = MutableStateFlow(
-        EntryState(startedAt, TimeSlot.of(startedAt.toLocalTime()), false, Ranges.DEFAULT),
+        EntryState(startedAt, initialSlot ?: TimeSlot.of(startedAt.toLocalTime()), initialSlot != null, Ranges.DEFAULT),
     )
     val state = mutableState.asStateFlow()
 
@@ -93,6 +94,12 @@ class EntryViewModel(
     fun setPulse(v: Int) {
         pulseChanged = true
         mutableState.update { it.copy(reading = it.reading.copy(pulse = v.coerceIn(Ranges.PULSE))) }
+    }
+
+    fun selectReminderSlot(slot: TimeSlot) {
+        clearSaved()
+        val now = clock.instant().atZone(zone)
+        mutableState.update { it.copy(now = now, slot = slot, slotManual = true) }
     }
 
     fun cycleSlot() {
