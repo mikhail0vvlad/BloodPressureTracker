@@ -9,6 +9,10 @@ object Ranges {
     val DEFAULT = Reading(120, 80, 60)
 }
 
+/** Последний замер этого человека среди [recent]. */
+fun List<Measurement>.latestOf(person: Person): Measurement? =
+    filter { it.person == person }.maxByOrNull(Measurement::takenAt)
+
 fun initialReading(last: Measurement?): Reading =
     if (last == null) Ranges.DEFAULT
     else Reading(

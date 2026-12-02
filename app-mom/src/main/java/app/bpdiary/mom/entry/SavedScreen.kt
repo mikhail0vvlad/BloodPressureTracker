@@ -42,6 +42,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.bpdiary.core.model.Measurement
+import app.bpdiary.core.ui.PersonIcon
+import app.bpdiary.core.ui.personAccent
+import app.bpdiary.core.ui.personContainer
 
 @Composable
 fun SavedScreen(measurement: Measurement, state: EntryState, onUndo: () -> Unit) {
@@ -73,7 +76,23 @@ fun SavedScreen(measurement: Measurement, state: EntryState, onUndo: () -> Unit)
                 Icon(Icons.Filled.Check, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(88.dp))
             }
         }
-        Text("Записано", fontSize = 44.sp, fontWeight = FontWeight.Bold)
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Записано", fontSize = 44.sp, fontWeight = FontWeight.Bold)
+            Row(
+                Modifier.background(personContainer(measurement.person), RoundedCornerShape(50))
+                    .padding(start = 14.dp, end = 22.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                PersonIcon(measurement.person, size = 40.dp)
+                Text(
+                    measurement.person.labelRu,
+                    fontSize = 30.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = personAccent(measurement.person),
+                )
+            }
+        }
         Column(
             Modifier.fillMaxWidth()
                 .shadow(2.dp, RoundedCornerShape(28.dp))

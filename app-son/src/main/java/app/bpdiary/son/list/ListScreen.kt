@@ -42,7 +42,13 @@ import androidx.compose.ui.unit.sp
 import app.bpdiary.core.model.Measurement
 import app.bpdiary.core.ui.BpScreen
 import app.bpdiary.core.ui.Format
+import app.bpdiary.core.ui.PersonIcon
 import app.bpdiary.core.ui.SlotIcon
+import app.bpdiary.core.ui.personAccent
+import app.bpdiary.core.ui.personContainer
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -200,15 +206,30 @@ private fun MeasurementCard(measurement: Measurement, zone: ZoneId, modifier: Mo
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                Modifier.size(48.dp).background(colors.secondaryContainer, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                SlotIcon(measurement.slot, size = 30.dp)
+            Box(Modifier.size(52.dp)) {
+                Box(
+                    Modifier.size(48.dp).background(colors.secondaryContainer, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    SlotIcon(measurement.slot, size = 30.dp)
+                }
+                Box(
+                    Modifier.align(Alignment.BottomEnd).size(26.dp)
+                        .background(colors.surfaceContainerLowest, CircleShape).padding(2.dp)
+                        .background(personContainer(measurement.person), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    PersonIcon(measurement.person, size = 20.dp)
+                }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    "${measurement.slot.labelRu} · $time",
+                    buildAnnotatedString {
+                        withStyle(SpanStyle(color = personAccent(measurement.person), fontWeight = FontWeight.Bold)) {
+                            append(measurement.person.labelRu)
+                        }
+                        append(" · ${measurement.slot.labelRu} · $time")
+                    },
                     style = MaterialTheme.typography.labelLarge,
                     color = colors.onSurfaceVariant,
                 )

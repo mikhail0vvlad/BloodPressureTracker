@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import app.bpdiary.core.auth.AuthRepository
 import app.bpdiary.core.data.MeasurementRepository
 import app.bpdiary.core.data.FirestoreMeasurementRepository
+import app.bpdiary.core.model.Person
 import app.bpdiary.core.ui.BpScreen
 import app.bpdiary.core.ui.BpTheme
 import app.bpdiary.core.ui.LoginScreen
@@ -137,11 +138,13 @@ private enum class Screen { LIST, EDIT, REPORT, SETTINGS }
 private fun Diary(repo: MeasurementRepository, onSignOut: () -> Unit) {
     val context = LocalContext.current.applicationContext
     val settings = remember(context) { SonSettings(context.sonSettingsStore) }
-    val patientName by settings.patientName.collectAsState(initial = null)
+    val patientNames by settings.patientNames.collectAsState(initial = null)
     val scope = rememberCoroutineScope()
     val vm = remember(repo) { ListViewModel(repo, scope) }
     val state by vm.state.collectAsState()
     var screen by rememberSaveable { mutableStateOf(Screen.LIST) }
+    // Живёт выше экрана отчёта, чтобы выбор не сбрасывался после перехода в настройки за ФИО.
+    var reportPerson by rememberSaveable { mutableStateOf(Person.DEFAULT) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var now by remember { mutableStateOf(Instant.now()) }
     val zone = ZoneId.systemDefault()
@@ -187,12 +190,12 @@ private fun Diary(repo: MeasurementRepository, onSignOut: () -> Unit) {
                 }
             }
             Screen.REPORT -> ReportScreen(
-                state, patientName, zone,
+                state, patientNames, reportPerson, { reportPerson = it }, zone,
                 onOpenSettings = { screen = Screen.SETTINGS },
                 onClose = back,
                 today = now.atZone(zone).toLocalDate(),
             )
-            Screen.SETTINGS -> SettingsScreen(settings, patientName, onSignOut, back)
+            Screen.SETTINGS -> SettingsScreen(settings, patientNames, onSignOut, back)
         }
     }
 }

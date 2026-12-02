@@ -12,7 +12,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Instant
@@ -58,10 +57,10 @@ class FirestoreMeasurementRepository(
 
     override fun observeAll(): Flow<List<Measurement>> = observe(newestFirst)
 
-    override fun observeLatest(): Flow<Measurement?> = observe(newestFirst.limit(1)).map { it.firstOrNull() }
+    override fun observeRecent(): Flow<List<Measurement>> = observe(newestFirst.limit(RECENT_LIMIT))
 
-    suspend fun cachedLatest(): Measurement? =
-        newestFirst.limit(1).get(Source.CACHE).await().measurements().firstOrNull()
+    suspend fun cachedRecent(): List<Measurement> =
+        newestFirst.limit(RECENT_LIMIT).get(Source.CACHE).await().measurements()
 
     override suspend fun cachedBetween(from: Instant, to: Instant): List<Measurement> =
         collection.whereGreaterThanOrEqualTo("takenAt", Date.from(from))
@@ -93,6 +92,10 @@ class FirestoreMeasurementRepository(
 
     private fun QuerySnapshot.measurements(): List<Measurement> = documents.mapNotNull { doc ->
         doc.data?.let { MeasurementMapper.fromMap(doc.id, it) }
+    }
+
+    private companion object {
+        const val RECENT_LIMIT = 60L
     }
 
     private fun Task<Void>.logFailure() {

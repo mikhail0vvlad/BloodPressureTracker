@@ -11,6 +11,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
+import app.bpdiary.core.model.Person
 import app.bpdiary.core.model.TimeSlot
 import app.bpdiary.mom.MainActivity
 import app.bpdiary.mom.MomApplication
@@ -50,7 +51,9 @@ class ReminderReceiver : BroadcastReceiver() {
             }.orEmpty()
             val queue = services.outbox.pendingChanges()
             val undone = queue.filter { it.measurement == null }.mapTo(HashSet()) { it.id }
-            val readings = cached.filterNot { it.id in undone } + queue.mapNotNull { it.measurement }
+            // Напоминания мамины: замер папы в этот слот их не отменяет.
+            val readings = (cached.filterNot { it.id in undone } + queue.mapNotNull { it.measurement })
+                .filter { it.person == Person.MOTHER }
             if (ReminderLogic.shouldNotify(slot, today, now.zone, readings)) showNotification(app, slot)
         }
     }

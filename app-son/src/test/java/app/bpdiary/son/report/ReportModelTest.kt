@@ -1,6 +1,7 @@
 package app.bpdiary.son.report
 
 import app.bpdiary.core.model.Measurement
+import app.bpdiary.core.model.Person
 import app.bpdiary.core.model.TimeSlot
 import app.bpdiary.core.model.TimeSlot.DAY
 import app.bpdiary.core.model.TimeSlot.EVENING
@@ -83,6 +84,18 @@ class ReportModelTest {
         assertNull(result.min)
         assertEquals(0, result.filledSlots)
         assertEquals(9, result.expectedSlots)
+    }
+
+    @Test fun reportHasOnlyChosenPerson() {
+        val mother = entry("mother", day, 8, MORNING, systolic = 150)
+        val father = entry("father", day, 9, MORNING, systolic = 125).copy(person = Person.FATHER)
+        val forFather = buildReport(listOf(mother, father), single, zone, "Иванов П. С.", Person.FATHER)
+        assertEquals(Person.FATHER, forFather.person)
+        assertEquals(listOf("father"), forFather.days.flatMap { d -> d.rows.mapNotNull { it.measurement?.id } })
+        assertEquals(125, forFather.max?.systolic)
+        val forMother = buildReport(listOf(mother, father), single, zone, patient, Person.MOTHER)
+        assertEquals(listOf("mother"), forMother.days.flatMap { d -> d.rows.mapNotNull { it.measurement?.id } })
+        assertEquals(1, forMother.filledSlots)
     }
 
     private fun entry(

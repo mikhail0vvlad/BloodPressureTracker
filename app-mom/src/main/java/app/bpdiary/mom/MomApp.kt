@@ -30,6 +30,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import app.bpdiary.core.model.Measurement
 import app.bpdiary.core.ui.BpTheme
 import app.bpdiary.mom.entry.EntryScreen
@@ -49,7 +51,7 @@ import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.ZoneId
 
-private val momColors = lightColorScheme(
+internal val momColors = lightColorScheme(
     primary = Color(0xFF1B6B45),
     onPrimary = Color.White,
     primaryContainer = Color(0xFFCDEBD8),
@@ -113,18 +115,18 @@ private fun MomEntry(application: MomApplication, services: MomServices, reminde
     val scope = rememberCoroutineScope()
     val vm = remember(services) {
         val remote = services.auth.signedIn.flatMapLatest { signedIn ->
-            val latest = if (signedIn) services.repo.observeLatest() else flow {
-                emit(services.repo.cachedLatest())
+            val recent = if (signedIn) services.repo.observeRecent() else flow {
+                emit(services.repo.cachedRecent())
             }
-            latest.catch { emit(null) }
+            recent.catch { emit(emptyList()) }
         }
-        val latest = combine(remote, services.outbox.loadedPending) { last, pending ->
-            (pending + listOfNotNull(last)).maxByOrNull(Measurement::takenAt)
+        val recent = combine(remote, services.outbox.loadedPending) { stored, pending ->
+            (pending + stored).distinctBy(Measurement::id)
         }
         EntryViewModel(
             services.repo, services.outbox, services.outbox, Clock.systemUTC(), ZoneId.systemDefault(), scope,
             initialSlot = reminder?.slot,
-            latest = latest,
+            recent = recent,
         )
     }
     val state by vm.state.collectAsState()
@@ -138,6 +140,9 @@ private fun MomEntry(application: MomApplication, services: MomServices, reminde
             vm.selectReminderSlot(reminder.slot)
         }
     }
+    // Каждое открытие приложения начинается с мамы, даже если папа оставил переключатель на себе.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.onHidden() }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { vm.onShown() }
     LaunchedEffect(vm) {
         while (true) {
             vm.tick()

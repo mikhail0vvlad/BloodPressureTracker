@@ -12,7 +12,8 @@ interface MeasurementRepository {
     suspend fun confirmDelete(id: String) = delete(id)
     fun delete(id: String)
     fun observeAll(): Flow<List<Measurement>>
-    fun observeLatest(): Flow<Measurement?>
+    /** Последние замеры обоих людей, от новых к старым. Хватает, чтобы найти последний замер каждого. */
+    fun observeRecent(): Flow<List<Measurement>>
     suspend fun cachedBetween(from: Instant, to: Instant): List<Measurement>
     suspend fun awaitPendingWrites(timeoutMs: Long): Boolean
 }

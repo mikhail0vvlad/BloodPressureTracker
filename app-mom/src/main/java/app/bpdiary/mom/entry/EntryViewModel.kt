@@ -2,10 +2,12 @@ package app.bpdiary.mom.entry
 
 import app.bpdiary.core.data.MeasurementRepository
 import app.bpdiary.core.model.Measurement
+import app.bpdiary.core.model.Person
 import app.bpdiary.core.model.Ranges
 import app.bpdiary.core.model.Reading
 import app.bpdiary.core.model.TimeSlot
 import app.bpdiary.core.model.initialReading
+import app.bpdiary.core.model.latestOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -15,11 +17,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.Clock
+import java.time.Duration
+import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
@@ -38,6 +40,7 @@ data class EntryState(
     val slot: TimeSlot,
     val slotManual: Boolean,
     val reading: Reading,
+    val person: Person = Person.DEFAULT,
     val saved: Measurement? = null,
     val busy: Boolean = false,
     val localError: Boolean = false,
@@ -53,7 +56,7 @@ class EntryViewModel(
     private val zone: ZoneId,
     private val scope: CoroutineScope,
     initialSlot: TimeSlot? = null,
-    latest: Flow<Measurement?> = repo.observeLatest(),
+    recent: Flow<List<Measurement>> = repo.observeRecent(),
 ) {
     private val startedAt = clock.instant().atZone(zone)
     private val mutableState = MutableStateFlow(
@@ -65,20 +68,56 @@ class EntryViewModel(
     private var diastolicChanged = false
     private var pulseChanged = false
     private var undoTimer: Job? = null
+    private var history: List<Measurement> = emptyList()
 
     init {
         scope.launch {
-            val last = latest.catch { emit(null) }.filterNotNull().firstOrNull() ?: return@launch
-            val initial = initialReading(last)
-            mutableState.update { current ->
-                val reading = current.reading
-                current.copy(reading = Reading(
-                    if (systolicChanged) reading.systolic else initial.systolic,
-                    if (diastolicChanged) reading.diastolic else initial.diastolic,
-                    if (pulseChanged) reading.pulse else initial.pulse,
-                ))
+            recent.catch { emit(emptyList()) }.collect { list ->
+                history = list
+                val last = list.latestOf(state.value.person) ?: return@collect
+                val initial = initialReading(last)
+                mutableState.update { current ->
+                    val reading = current.reading
+                    current.copy(reading = Reading(
+                        if (systolicChanged) reading.systolic else initial.systolic,
+                        if (diastolicChanged) reading.diastolic else initial.diastolic,
+                        if (pulseChanged) reading.pulse else initial.pulse,
+                    ))
+                }
             }
         }
+    }
+
+    /** Переключает, чей замер вводится. Барабаны встают на последний замер этого человека. */
+    fun selectPerson(person: Person) {
+        val current = state.value
+        if (current.person == person || current.saved != null || current.busy) return
+        systolicChanged = false
+        diastolicChanged = false
+        pulseChanged = false
+        mutableState.update { it.copy(person = person, reading = initialReading(history.latestOf(person))) }
+    }
+
+    private var hiddenAt: Instant? = null
+
+    fun onHidden() {
+        hiddenAt = clock.instant()
+    }
+
+    /**
+     * Новое открытие приложения начинается с мамы. Короткая отлучка (погас экран, пока папа
+     * крутил барабаны) выбор не сбрасывает.
+     */
+    fun onShown() {
+        val since = hiddenAt ?: return
+        hiddenAt = null
+        if (Duration.between(since, clock.instant()) >= RESET_AFTER && state.value.saved == null) {
+            selectPerson(Person.DEFAULT)
+        }
+    }
+
+    private companion object {
+        val RESET_AFTER: Duration = Duration.ofMinutes(1)
     }
 
     fun setSystolic(v: Int) {
@@ -98,6 +137,7 @@ class EntryViewModel(
 
     fun selectReminderSlot(slot: TimeSlot) {
         clearSaved()
+        selectPerson(Person.DEFAULT)
         val now = clock.instant().atZone(zone)
         mutableState.update { it.copy(now = now, slot = slot, slotManual = true) }
     }
@@ -118,7 +158,7 @@ class EntryViewModel(
         val now = clock.instant().atZone(zone)
         val slot = if (current.slotManual) current.slot else TimeSlot.of(now.toLocalTime())
         val (systolic, diastolic, pulse) = current.reading
-        val measurement = Measurement(repo.newId(), systolic, diastolic, pulse, now.toInstant(), slot)
+        val measurement = Measurement(repo.newId(), systolic, diastolic, pulse, now.toInstant(), slot, person = current.person)
         mutableState.value = current.copy(busy = true, localError = false)
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
@@ -163,6 +203,7 @@ class EntryViewModel(
     fun backToEntry() {
         clearSaved()
         mutableState.update { it.copy(slotManual = false) }
+        selectPerson(Person.DEFAULT)
         tick()
     }
 

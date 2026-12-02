@@ -6,15 +6,23 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import app.bpdiary.core.model.Person
 import kotlinx.coroutines.flow.map
 
 internal val Context.sonSettingsStore by preferencesDataStore("son_settings")
 
 class SonSettings(private val dataStore: DataStore<Preferences>) {
-    private val nameKey = stringPreferencesKey("patient_name")
-    val patientName = dataStore.data.map { it[nameKey].orEmpty() }
+    // Ключ `patient_name` остался с тех пор, когда пациент был один, — это мама.
+    private fun nameKey(person: Person) = stringPreferencesKey(
+        when (person) {
+            Person.MOTHER -> "patient_name"
+            Person.FATHER -> "patient_name_father"
+        },
+    )
 
-    suspend fun setPatientName(value: String) {
-        dataStore.edit { it[nameKey] = value.trim() }
+    val patientNames = dataStore.data.map { prefs -> Person.entries.associateWith { prefs[nameKey(it)].orEmpty() } }
+
+    suspend fun setPatientNames(names: Map<Person, String>) {
+        dataStore.edit { prefs -> names.forEach { (person, name) -> prefs[nameKey(person)] = name.trim() } }
     }
 }

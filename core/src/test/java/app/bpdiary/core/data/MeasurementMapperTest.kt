@@ -1,6 +1,7 @@
 package app.bpdiary.core.data
 
 import app.bpdiary.core.model.Measurement
+import app.bpdiary.core.model.Person
 import app.bpdiary.core.model.TimeSlot
 import com.google.firebase.Timestamp
 import org.junit.Assert.*
@@ -15,6 +16,23 @@ class MeasurementMapperTest {
     @Test fun roundTrip() {
         val map = MeasurementMapper.toMap(sample, isNew = true)
         assertEquals(sample, MeasurementMapper.fromMap(sample.id, map))
+    }
+
+    @Test fun fatherRoundTrip() {
+        val father = sample.copy(person = Person.FATHER)
+        val map = MeasurementMapper.toMap(father, isNew = true)
+        assertEquals("father", map["person"])
+        assertEquals(father, MeasurementMapper.fromMap(father.id, map))
+    }
+
+    @Test fun recordsWithoutPersonAreMother() {
+        val legacy = MeasurementMapper.toMap(sample.copy(person = Person.FATHER), isNew = false) - "person"
+        assertEquals(Person.MOTHER, MeasurementMapper.fromMap("old", legacy)?.person)
+    }
+
+    @Test fun unknownPersonIsSkipped() {
+        val valid = MeasurementMapper.toMap(sample, isNew = false)
+        assertNull(MeasurementMapper.fromMap("x", valid + ("person" to "grandma")))
     }
 
     @Test fun newDocHasCreatedAt() {

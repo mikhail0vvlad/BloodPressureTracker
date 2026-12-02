@@ -1,6 +1,7 @@
 package app.bpdiary.son.report
 
 import app.bpdiary.core.model.Measurement
+import app.bpdiary.core.model.Person
 import app.bpdiary.core.model.TimeSlot
 import java.time.LocalDate
 import java.time.ZoneId
@@ -12,6 +13,7 @@ data class ReportDay(val date: LocalDate, val rows: List<ReportRow>)
 
 data class Report(
     val patientName: String,
+    val person: Person,
     val period: ReportPeriod,
     val averages: Map<TimeSlot, SlotAverage?>,
     val max: Measurement?,
@@ -22,8 +24,15 @@ data class Report(
     val zone: ZoneId,
 )
 
-fun buildReport(all: List<Measurement>, period: ReportPeriod, zone: ZoneId, patientName: String): Report {
+fun buildReport(
+    all: List<Measurement>,
+    period: ReportPeriod,
+    zone: ZoneId,
+    patientName: String,
+    person: Person = Person.DEFAULT,
+): Report {
     val byDate = all.asSequence()
+        .filter { it.person == person }
         .map { it.takenAt.atZone(zone).toLocalDate() to it }
         .filter { (date, _) -> date in period.from..period.to }
         .groupBy({ it.first }, { it.second })
@@ -54,7 +63,7 @@ fun buildReport(all: List<Measurement>, period: ReportPeriod, zone: ZoneId, pati
         }
     }
     return Report(
-        patientName, period, averages, readings.maxWithOrNull(pressure), readings.minWithOrNull(pressure),
+        patientName, person, period, averages, readings.maxWithOrNull(pressure), readings.minWithOrNull(pressure),
         filledSlots, days.size * TimeSlot.entries.size, days, zone,
     )
 }

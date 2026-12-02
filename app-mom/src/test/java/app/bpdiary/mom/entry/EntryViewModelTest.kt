@@ -2,6 +2,7 @@ package app.bpdiary.mom.entry
 
 import app.bpdiary.core.data.MeasurementRepository
 import app.bpdiary.core.model.Measurement
+import app.bpdiary.core.model.Person
 import app.bpdiary.core.model.Reading
 import app.bpdiary.core.model.TimeSlot
 import kotlinx.coroutines.CoroutineScope
@@ -30,7 +31,7 @@ class EntryViewModelTest {
     }
 
     @Test fun wheelsStartAtLastMeasurement() = runTest {
-        repo.latest.value = Measurement("last", 135, 85, 72, start, TimeSlot.MORNING)
+        repo.recent.value = listOf(Measurement("last", 135, 85, 72, start, TimeSlot.MORNING))
         val vm = vm(backgroundScope)
         runCurrent()
         assertEquals(Reading(135, 85, 72), vm.state.value.reading)
@@ -39,7 +40,7 @@ class EntryViewModelTest {
     @Test fun lateHistoryDoesNotOverwriteInput() = runTest {
         val vm = vm(backgroundScope)
         vm.setSystolic(132)
-        repo.latest.value = Measurement("last", 135, 85, 72, start, TimeSlot.MORNING)
+        repo.recent.value = listOf(Measurement("last", 135, 85, 72, start, TimeSlot.MORNING))
         runCurrent()
         assertEquals(Reading(132, 85, 72), vm.state.value.reading)
     }
@@ -111,16 +112,101 @@ class EntryViewModelTest {
         assertEquals(TimeSlot.EVENING, saved.single().slot)
     }
 
+    @Test fun startsWithMotherAndHerLastReading() = runTest {
+        repo.recent.value = listOf(
+            Measurement("dad", 150, 95, 80, start, TimeSlot.MORNING, person = Person.FATHER),
+            Measurement("mom", 128, 78, 66, start.minusSeconds(3600), TimeSlot.MORNING),
+        )
+        val vm = vm(backgroundScope)
+        runCurrent()
+        assertEquals(Person.MOTHER, vm.state.value.person)
+        assertEquals(Reading(128, 78, 66), vm.state.value.reading)
+    }
+
+    @Test fun switchingPersonLoadsTheirLastReading() = runTest {
+        repo.recent.value = listOf(
+            Measurement("dad", 150, 95, 80, start, TimeSlot.MORNING, person = Person.FATHER),
+            Measurement("mom", 128, 78, 66, start, TimeSlot.MORNING),
+        )
+        val vm = vm(backgroundScope)
+        runCurrent()
+        vm.setSystolic(140)
+        vm.selectPerson(Person.FATHER)
+        assertEquals(Reading(150, 95, 80), vm.state.value.reading)
+        vm.selectPerson(Person.MOTHER)
+        assertEquals(Reading(128, 78, 66), vm.state.value.reading)
+    }
+
+    @Test fun personWithoutHistoryGetsDefaults() = runTest {
+        repo.recent.value = listOf(Measurement("mom", 128, 78, 66, start, TimeSlot.MORNING))
+        val vm = vm(backgroundScope)
+        runCurrent()
+        vm.selectPerson(Person.FATHER)
+        assertEquals(Reading(120, 80, 60), vm.state.value.reading)
+    }
+
+    @Test fun saveRecordsChosenPerson() = runTest {
+        val vm = vm(backgroundScope)
+        vm.selectPerson(Person.FATHER)
+        vm.save()
+        assertEquals(Person.FATHER, saved.single().person)
+        assertEquals(Person.FATHER, vm.state.value.saved?.person)
+    }
+
+    @Test fun personCannotChangeWhileSaved() = runTest {
+        val vm = vm(backgroundScope)
+        vm.save()
+        vm.selectPerson(Person.FATHER)
+        assertEquals(Person.MOTHER, vm.state.value.person)
+    }
+
+    @Test fun returnAfterSaveGoesBackToMother() = runTest {
+        val vm = vm(backgroundScope)
+        vm.selectPerson(Person.FATHER)
+        vm.save()
+        advanceTimeBy(60_001)
+        assertNull(vm.state.value.saved)
+        assertEquals(Person.MOTHER, vm.state.value.person)
+    }
+
+    @Test fun undoKeepsPerson() = runTest {
+        val vm = vm(backgroundScope)
+        vm.selectPerson(Person.FATHER)
+        vm.save()
+        vm.undo()
+        assertEquals(Person.FATHER, vm.state.value.person)
+    }
+
+    @Test fun reopeningAppStartsWithMother() = runTest {
+        val vm = vm(backgroundScope)
+        vm.selectPerson(Person.FATHER)
+        vm.onHidden()
+        clock.now = start.plusSeconds(30)
+        vm.onShown()
+        assertEquals("short absence keeps choice", Person.FATHER, vm.state.value.person)
+        vm.onHidden()
+        clock.now = start.plusSeconds(30 + 60)
+        vm.onShown()
+        assertEquals(Person.MOTHER, vm.state.value.person)
+    }
+
+    @Test fun reminderStartsWithMother() = runTest {
+        val vm = vm(backgroundScope)
+        vm.selectPerson(Person.FATHER)
+        vm.selectReminderSlot(TimeSlot.EVENING)
+        assertEquals(Person.MOTHER, vm.state.value.person)
+    }
+
     private fun vm(scope: CoroutineScope) =
         EntryViewModel(repo, { saved.add(it) }, { removed.add(it) }, clock, zone, scope)
 
     private class TestRepository : MeasurementRepository {
-        val latest = MutableStateFlow<Measurement?>(null)
+        val recent = MutableStateFlow(emptyList<Measurement>())
         override fun newId() = "new"
         override fun put(m: Measurement) = Unit
         override fun delete(id: String) = Unit
         override fun observeAll() = MutableStateFlow(emptyList<Measurement>())
-        override fun observeLatest() = latest
+        override fun observeRecent() = recent
         override suspend fun cachedBetween(from: Instant, to: Instant) = emptyList<Measurement>()
         override suspend fun awaitPendingWrites(timeoutMs: Long) = false
     }

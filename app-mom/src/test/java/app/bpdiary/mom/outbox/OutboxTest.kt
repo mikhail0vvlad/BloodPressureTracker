@@ -121,7 +121,7 @@ class OutboxTest {
         }
         override fun delete(id: String) { deletes.add(id) }
         override fun observeAll() = MutableStateFlow(emptyList<Measurement>())
-        override fun observeLatest() = MutableStateFlow<Measurement?>(null)
+        override fun observeRecent() = MutableStateFlow(emptyList<Measurement>())
         override suspend fun cachedBetween(from: Instant, to: Instant) = emptyList<Measurement>()
         override suspend fun awaitPendingWrites(timeoutMs: Long) = true
     }

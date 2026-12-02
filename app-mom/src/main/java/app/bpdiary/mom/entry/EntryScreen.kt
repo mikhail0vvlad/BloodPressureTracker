@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import app.bpdiary.core.ui.PersonSwitch
 import app.bpdiary.core.ui.SlotIcon
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -119,6 +120,15 @@ fun EntryScreen(state: EntryState, vm: EntryViewModel, onOpenSettings: () -> Uni
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        PersonSwitch(
+            selected = state.person,
+            onSelect = vm::selectPerson,
+            enabled = !state.busy,
+            height = 76.dp,
+            iconSize = 46.dp,
+            fontSize = 28.sp,
+            modifier = Modifier.padding(top = 8.dp),
+        )
         Row(
             Modifier.fillMaxWidth().padding(vertical = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),

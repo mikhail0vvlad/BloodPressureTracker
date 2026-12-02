@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import app.bpdiary.core.model.Ranges
 import app.bpdiary.core.model.TimeSlot
 import app.bpdiary.core.ui.Format
+import app.bpdiary.core.ui.PersonSwitch
 import java.time.LocalDate
 import java.time.LocalTime
 
@@ -65,6 +66,9 @@ fun EditScreen(vm: EditViewModel, onClose: () -> Unit) {
                 .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            SectionCard(title = "Чей замер") {
+                PersonSwitch(state.person, onSelect = { person -> vm.update { it.copy(person = person) } })
+            }
             SectionCard(title = "Когда") {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     FilledTonalButton(modifier = Modifier.weight(1f), onClick = {

@@ -8,5 +8,8 @@
         <activity
             android:name=".SlotIconPreviewActivity"
             android:exported="true" />
+        <activity
+            android:name=".PersonPreviewActivity"
+            android:exported="true" />
     </application>
 </manifest>

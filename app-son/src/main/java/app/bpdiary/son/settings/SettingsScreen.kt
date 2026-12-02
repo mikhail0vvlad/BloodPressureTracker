@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
@@ -32,12 +31,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
+import app.bpdiary.core.model.Person
+import app.bpdiary.core.ui.PersonIcon
 import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(
     settings: SonSettings,
-    patientName: String?,
+    patientNames: Map<Person, String>?,
     onSignOut: () -> Unit,
     onClose: () -> Unit,
 ) {
@@ -50,26 +51,19 @@ fun SettingsScreen(
                 .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            if (patientName != null) {
-                SectionCard(title = "Пациент") {
-                    var name by rememberSaveable { mutableStateOf(patientName) }
-                    OutlinedTextField(
-                        value = name,
-                        onValueChange = { name = it; failed = false },
-                        label = { Text("ФИО пациента") },
-                        supportingText = { Text("Попадёт в шапку отчёта для врача") },
-                        leadingIcon = { Icon(Icons.Filled.Person, contentDescription = null) },
-                        enabled = !saving,
-                        singleLine = true,
-                        shape = MaterialTheme.shapes.medium,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+            if (patientNames != null) {
+                SectionCard(title = "Пациенты") {
+                    var motherName by rememberSaveable { mutableStateOf(patientNames.getValue(Person.MOTHER)) }
+                    var fatherName by rememberSaveable { mutableStateOf(patientNames.getValue(Person.FATHER)) }
+                    NameField(Person.MOTHER, motherName, enabled = !saving) { motherName = it; failed = false }
+                    NameField(Person.FATHER, fatherName, enabled = !saving) { fatherName = it; failed = false }
                     if (failed) Text("Не получилось сохранить ФИО.", color = MaterialTheme.colorScheme.error)
-                    Button(enabled = !saving, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp), onClick = {
+                    Button(enabled = !saving, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp), onClick = click@{
+                        if (saving) return@click
                         saving = true
                         scope.launch {
                             try {
-                                settings.setPatientName(name)
+                                settings.setPatientNames(mapOf(Person.MOTHER to motherName, Person.FATHER to fatherName))
                                 onClose()
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
@@ -96,4 +90,19 @@ fun SettingsScreen(
             }
         }
     }
+}
+
+@Composable
+private fun NameField(person: Person, value: String, enabled: Boolean, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        label = { Text("ФИО ${person.genitiveRu}") },
+        supportingText = { Text("Попадёт в шапку отчёта для врача") },
+        leadingIcon = { PersonIcon(person, size = 26.dp) },
+        enabled = enabled,
+        singleLine = true,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }

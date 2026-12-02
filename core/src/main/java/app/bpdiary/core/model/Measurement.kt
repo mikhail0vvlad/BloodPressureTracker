@@ -10,6 +10,7 @@ data class Measurement(
     val takenAt: Instant,
     val slot: TimeSlot,
     val note: String = "",
+    val person: Person = Person.DEFAULT,
 ) {
     val isElevated: Boolean get() = systolic >= 140 || diastolic >= 90
 }

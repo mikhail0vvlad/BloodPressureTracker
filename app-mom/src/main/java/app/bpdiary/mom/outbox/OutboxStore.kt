@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import app.bpdiary.core.model.Measurement
+import app.bpdiary.core.model.Person
 import app.bpdiary.core.model.TimeSlot
 import kotlinx.coroutines.flow.first
 import org.json.JSONArray
@@ -29,6 +30,8 @@ class DataStoreOutboxStore(private val dataStore: DataStore<Preferences>) : Outb
                     id, data.getInt("systolic"), data.getInt("diastolic"), data.getInt("pulse"),
                     Instant.parse(data.getString("takenAt")), TimeSlot.fromFirestore(data.getString("slot")),
                     data.getString("note"),
+                    // Очередь, записанная до разделения на маму и папу, — мамина.
+                    Person.fromFirestore(if (data.has("person")) data.getString("person") else null) ?: Person.DEFAULT,
                 )
             }
             OutboxItem(id, measurement, item.optBoolean("submitted"))
@@ -46,7 +49,8 @@ class DataStoreOutboxStore(private val dataStore: DataStore<Preferences>) : Outb
                     .put("pulse", reading.pulse)
                     .put("takenAt", reading.takenAt.toString())
                     .put("slot", reading.slot.firestoreValue)
-                    .put("note", reading.note))
+                    .put("note", reading.note)
+                    .put("person", reading.person.firestoreValue))
             }
             array.put(json)
         }

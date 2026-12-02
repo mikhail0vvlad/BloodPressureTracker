@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -47,11 +46,18 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import app.bpdiary.core.model.Person
 import app.bpdiary.core.ui.Format
+import app.bpdiary.core.ui.PersonIcon
+import app.bpdiary.core.ui.PersonSwitch
 import app.bpdiary.son.list.ListState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
@@ -65,7 +71,9 @@ private enum class PeriodChoice(val label: String) {
 @Composable
 fun ReportScreen(
     state: ListState,
-    patientName: String?,
+    patientNames: Map<Person, String>?,
+    person: Person,
+    onPersonChange: (Person) -> Unit,
     zone: ZoneId,
     onOpenSettings: () -> Unit,
     onClose: () -> Unit,
@@ -73,6 +81,7 @@ fun ReportScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     var choice by rememberSaveable { mutableStateOf(PeriodChoice.WEEK) }
     var format by rememberSaveable { mutableStateOf(ReportFileFormat.PDF) }
     var customStart by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -91,13 +100,31 @@ fun ReportScreen(
         PeriodChoice.CUSTOM -> custom ?: week
     }
 
-    val inPeriod = state.measurements.count { it.takenAt.atZone(zone).toLocalDate() in period.from..period.to }
+    val patientName = patientNames?.getValue(person)
+    val inPeriod = state.measurements.count {
+        it.person == person && it.takenAt.atZone(zone).toLocalDate() in period.from..period.to
+    }
     BpScreen("Отчёт для врача", onBack = onClose) { padding ->
         Column(
             Modifier.fillMaxWidth().padding(padding).verticalScroll(rememberScrollState())
                 .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            SectionCard(title = "Чей отчёт") {
+                PersonSwitch(person, onSelect = onPersonChange, enabled = !writing)
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    PersonIcon(person, size = 26.dp)
+                    Text(
+                        patientName?.takeIf { it.isNotBlank() } ?: "ФИО не указано",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = if (patientName.isNullOrBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = onOpenSettings, enabled = !writing) {
+                        Text(if (patientName.isNullOrBlank()) "Указать" else "Изменить")
+                    }
+                }
+            }
             SectionCard(title = "Период") {
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                     PeriodChoice.entries.forEachIndexed { index, option ->
@@ -142,20 +169,6 @@ fun ReportScreen(
                     }
                 }
             }
-            SectionCard(title = "Пациент") {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Person, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Text(
-                        patientName?.takeIf { it.isNotBlank() } ?: "ФИО не указано",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = if (patientName.isNullOrBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(onClick = onOpenSettings, enabled = !writing) {
-                        Text(if (patientName.isNullOrBlank()) "Указать" else "Изменить")
-                    }
-                }
-            }
             if (state.failed && state.measurements.isEmpty()) {
                 Text(
                     "Не получилось загрузить замеры. Вернитесь к списку и повторите загрузку.",
@@ -169,17 +182,21 @@ fun ReportScreen(
                 enabled = !writing && patientName != null && (!state.loading || state.measurements.isNotEmpty()) &&
                     (!state.failed || state.measurements.isNotEmpty()),
                 modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-                onClick = {
+                onClick = click@{
+                    // Кнопка выключается только после перерисовки: нажатие в тот же кадр отсекаем здесь.
+                    if (writing) return@click
                     val selection = format
+                    val reportPerson = person
                     writing = true
                     failed = false
                     scope.launch {
                         try {
                             val file = withContext(Dispatchers.IO) {
-                                val report = buildReport(state.measurements, period, zone, patientName.orEmpty())
+                                val report = buildReport(state.measurements, period, zone, patientName.orEmpty(), reportPerson)
                                 ReportSharer.createFile(context, report, selection)
                             }
                             ReportSharer.share(context, file, selection.mime)
+                            awaitShareSheet(lifecycle)
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (_: Exception) {
@@ -237,6 +254,18 @@ private fun ReportDateDialog(period: ReportPeriod, onDismiss: () -> Unit, onSele
             }
         }
     }
+}
+
+/**
+ * Окно «Поделиться» открывается с задержкой в несколько сотен миллисекунд, а отчёт готов быстрее.
+ * Если включить кнопку сразу, второе нажатие в этот промежуток отправит отчёт ещё раз.
+ * Поэтому ждём, пока окно откроется (экран уйдёт с переднего плана) и пользователь вернётся.
+ */
+private suspend fun awaitShareSheet(lifecycle: Lifecycle) {
+    val opened = withTimeoutOrNull(3_000) {
+        lifecycle.currentStateFlow.first { !it.isAtLeast(Lifecycle.State.RESUMED) }
+    }
+    if (opened != null) lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
 }
 
 private fun pickerMillis(date: LocalDate): Long = date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
