@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Только debug: предпросмотр экрана входа без выхода из семейного аккаунта. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity
+            android:name=".LoginPreviewActivity"
+            android:exported="true" />
+        <activity
+            android:name=".SlotIconPreviewActivity"
+            android:exported="true" />
+        <activity
+            android:name=".PersonPreviewActivity"
+            android:exported="true" />
+    </application>
+</manifest>

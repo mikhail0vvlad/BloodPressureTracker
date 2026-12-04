@@ -1,0 +1,11 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- сердце -->
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M54,78C44,70.5 32,61.5 32,49.5C32,41.5 38,36 45,36C49,36 52,38 54,41C56,38 59,36 63,36C70,36 76,41.5 76,49.5C76,61.5 64,70.5 54,78z" />
+    <!-- кардиограмма -->
+    <path android:strokeColor="#1B6B45" android:strokeWidth="3.6"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M37,53h8.5l4,-8l6,16l4,-8h11.5" />
+</vector>

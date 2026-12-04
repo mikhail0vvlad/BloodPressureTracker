@@ -1,0 +1,9 @@
+local.properties
+build/
+.gradle/
+.idea/
+*.apk
+.superpowers/
+google-services.json
+.DS_Store
+.kotlin/
