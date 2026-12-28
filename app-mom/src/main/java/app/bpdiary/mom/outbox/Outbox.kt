@@ -10,14 +10,17 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -33,12 +36,20 @@ class Outbox(
 ) : Saver, Remover {
     private val lock = Mutex()
     private val items = MutableStateFlow<List<OutboxItem>?>(null)
-    val loadedPending = items.filterNotNull().map { it.mapNotNull(OutboxItem::measurement) }
+    private val loadedPending = items.filterNotNull().map { it.mapNotNull(OutboxItem::measurement) }
     val pending: StateFlow<List<Measurement>> = loadedPending.stateIn(scope, SharingStarted.Eagerly, emptyList())
     val pendingCount: StateFlow<Int> = items.map { it?.size ?: 0 }
         .stateIn(scope, SharingStarted.Eagerly, 0)
     private val authorizationFailed = MutableStateFlow(false)
     val needsSignIn = authorizationFailed.asStateFlow()
+
+    /** Очередь доступна до ответа Firestore. Отмена скрывает замер даже из старого снимка кеша. */
+    fun withPending(stored: Flow<List<Measurement>>): Flow<List<Measurement>> =
+        combine(stored.onStart { emit(emptyList()) }, items.filterNotNull()) { rows, changes ->
+            if (changes.isEmpty()) return@combine rows
+            val changedIds = changes.mapTo(mutableSetOf(), OutboxItem::id)
+            changes.mapNotNull(OutboxItem::measurement) + rows.filterNot { it.id in changedIds }
+        }
 
     init {
         scope.launch {

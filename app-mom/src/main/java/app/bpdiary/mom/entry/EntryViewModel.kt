@@ -1,6 +1,7 @@
 package app.bpdiary.mom.entry
 
 import app.bpdiary.core.data.MeasurementRepository
+import app.bpdiary.core.data.observeEntryHistory
 import app.bpdiary.core.model.Measurement
 import app.bpdiary.core.model.Person
 import app.bpdiary.core.model.Ranges
@@ -56,7 +57,7 @@ class EntryViewModel(
     private val zone: ZoneId,
     private val scope: CoroutineScope,
     initialSlot: TimeSlot? = null,
-    recent: Flow<List<Measurement>> = repo.observeRecent(),
+    recent: Flow<List<Measurement>> = repo.observeEntryHistory(),
 ) {
     private val startedAt = clock.instant().atZone(zone)
     private val mutableState = MutableStateFlow(
@@ -163,6 +164,8 @@ class EntryViewModel(
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
                 saver.saveLocally(measurement)
+                // Очередь уже записана на диск, а обновление истории может прийти позже.
+                history = listOf(measurement) + history.filterNot { it.id == measurement.id }
                 systolicChanged = true
                 diastolicChanged = true
                 pulseChanged = true
@@ -189,6 +192,7 @@ class EntryViewModel(
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
                 remover.removeLocally(saved.id)
+                history = history.filterNot { it.id == saved.id }
                 clearSaved()
                 tick()
             } catch (cancelled: CancellationException) {

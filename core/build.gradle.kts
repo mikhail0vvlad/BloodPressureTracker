@@ -35,8 +35,11 @@ dependencies {
     api(libs.firebase.firestore)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.material3)
+    implementation(libs.androidx.activity.compose)
     api(libs.compose.material.icons.core)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.coroutines.play.services)
     testImplementation(libs.junit)
+    // В unit-тестах org.json из android.jar — заглушка; подставляем настоящую.
+    testImplementation(libs.org.json)
 }

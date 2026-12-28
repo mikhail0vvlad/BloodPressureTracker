@@ -5,7 +5,12 @@ import app.bpdiary.core.model.Measurement
 import app.bpdiary.core.model.TimeSlot
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
@@ -18,6 +23,24 @@ class OutboxTest {
     private val signedIn = MutableStateFlow(false)
     private val store = MemoryStore()
     private val repo = RecordingRepository()
+
+    @Test fun offlineReadingIsAvailableBeforeFirstRemoteResult() = runTest {
+        val queue = Outbox(repo, store, signedIn, backgroundScope)
+        queue.saveLocally(measurement)
+        val history = queue.withPending(MutableSharedFlow()).stateIn(
+            backgroundScope, SharingStarted.Eagerly, emptyList(),
+        )
+        runCurrent()
+        assertEquals(listOf(measurement), history.value)
+    }
+
+    @Test fun undoneReadingIsHiddenWhileCachedCopyStillExists() = runTest {
+        val previous = measurement.copy(id = "old", systolic = 124, takenAt = Instant.EPOCH.minusSeconds(60))
+        val queue = Outbox(repo, store, signedIn, backgroundScope)
+        queue.removeLocally(measurement.id)
+        val history = queue.withPending(flowOf(listOf(measurement, previous)))
+        assertEquals(listOf(previous), history.first { it.isNotEmpty() })
+    }
 
     @Test fun signedInWritesThrough() = runTest {
         signedIn.value = true
@@ -121,7 +144,6 @@ class OutboxTest {
         }
         override fun delete(id: String) { deletes.add(id) }
         override fun observeAll() = MutableStateFlow(emptyList<Measurement>())
-        override fun observeRecent() = MutableStateFlow(emptyList<Measurement>())
         override suspend fun cachedBetween(from: Instant, to: Instant) = emptyList<Measurement>()
         override suspend fun awaitPendingWrites(timeoutMs: Long) = true
     }

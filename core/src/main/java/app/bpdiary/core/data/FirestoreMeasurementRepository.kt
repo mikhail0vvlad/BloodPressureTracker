@@ -12,6 +12,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Instant
@@ -55,12 +56,15 @@ class FirestoreMeasurementRepository(
         collection.document(id).delete().await()
     }
 
-    override fun observeAll(): Flow<List<Measurement>> = observe(newestFirst)
+    override fun observeAll(): Flow<List<Measurement>> = observe(newestFirst).map { it.measurements() }
 
-    override fun observeRecent(): Flow<List<Measurement>> = observe(newestFirst.limit(RECENT_LIMIT))
+    override fun observeRecent(limit: Int): Flow<MeasurementPage> =
+        observe(newestFirst.limit(limit.toLong())).map { snapshot ->
+            MeasurementPage(snapshot.measurements(), isFull = snapshot.size() == limit)
+        }
 
-    suspend fun cachedRecent(): List<Measurement> =
-        newestFirst.limit(RECENT_LIMIT).get(Source.CACHE).await().measurements()
+    suspend fun cachedAll(): List<Measurement> =
+        newestFirst.get(Source.CACHE).await().measurements()
 
     override suspend fun cachedBetween(from: Instant, to: Instant): List<Measurement> =
         collection.whereGreaterThanOrEqualTo("takenAt", Date.from(from))
@@ -82,20 +86,16 @@ class FirestoreMeasurementRepository(
     private fun create(m: Measurement) =
         collection.document(m.id).set(MeasurementMapper.toMap(m, isNew = true), SetOptions.merge())
 
-    private fun observe(query: Query): Flow<List<Measurement>> = callbackFlow {
+    private fun observe(query: Query): Flow<QuerySnapshot> = callbackFlow {
         val registration = query.addSnapshotListener { snapshot, error ->
             if (error != null) close(error)
-            else if (snapshot != null) trySend(snapshot.measurements())
+            else if (snapshot != null) trySend(snapshot)
         }
         awaitClose { registration.remove() }
     }
 
     private fun QuerySnapshot.measurements(): List<Measurement> = documents.mapNotNull { doc ->
         doc.data?.let { MeasurementMapper.fromMap(doc.id, it) }
-    }
-
-    private companion object {
-        const val RECENT_LIMIT = 60L
     }
 
     private fun Task<Void>.logFailure() {

@@ -137,6 +137,68 @@ class EntryViewModelTest {
         assertEquals(Reading(128, 78, 66), vm.state.value.reading)
     }
 
+    @Test fun parentWithInfrequentReadingsKeepsTheirLastMeasurement() = runTest {
+        repo.recent.value = List(65) { index ->
+            Measurement("mom-$index", 128, 78, 66, start.minusSeconds(index.toLong()), TimeSlot.MORNING)
+        } + listOf(
+            Measurement("dad", 147, 92, 71, start.minusSeconds(100), TimeSlot.DAY, person = Person.FATHER),
+            Measurement("older", 141, 90, 78, start.minusSeconds(200), TimeSlot.EVENING, person = Person.FATHER),
+        )
+        val vm = vm(backgroundScope)
+        runCurrent()
+        vm.selectPerson(Person.FATHER)
+        assertEquals(Reading(147, 92, 71), vm.state.value.reading)
+        vm.selectPerson(Person.MOTHER)
+        assertEquals(Reading(128, 78, 66), vm.state.value.reading)
+        repo.recent.value = repo.recent.value.filterNot { it.id == "dad" }
+        runCurrent()
+        vm.selectPerson(Person.FATHER)
+        assertEquals(Reading(141, 90, 78), vm.state.value.reading)
+    }
+
+    @Test fun returningBeforeHistoryRefreshShowsTheJustSavedReading() = runTest {
+        val vm = vm(backgroundScope)
+        runCurrent()
+        vm.selectPerson(Person.FATHER)
+        vm.setSystolic(139)
+        vm.setDiastolic(83)
+        vm.setPulse(72)
+        vm.save()
+        vm.backToEntry()
+        vm.selectPerson(Person.FATHER)
+        assertEquals(Reading(139, 83, 72), vm.state.value.reading)
+    }
+
+    @Test fun undoRestoresPreviousReadingOnNextSelection() = runTest {
+        repo.recent.value = listOf(
+            Measurement("dad", 140, 89, 70, start.minusSeconds(60), TimeSlot.DAY, person = Person.FATHER),
+        )
+        val vm = vm(backgroundScope)
+        runCurrent()
+        vm.selectPerson(Person.FATHER)
+        vm.setSystolic(151)
+        vm.save()
+        vm.undo()
+        vm.selectPerson(Person.MOTHER)
+        vm.selectPerson(Person.FATHER)
+        assertEquals(Reading(140, 89, 70), vm.state.value.reading)
+    }
+
+    @Test fun lateHistoryFillsOnlyUntouchedWheelsForSelectedParent() = runTest {
+        val vm = vm(backgroundScope)
+        vm.selectPerson(Person.FATHER)
+        vm.setPulse(79)
+        repo.recent.value = listOf(
+            Measurement("mom", 128, 78, 66, start, TimeSlot.MORNING),
+            Measurement("dad", 142, 91, 77, start.minusSeconds(60), TimeSlot.DAY, person = Person.FATHER),
+        )
+        runCurrent()
+        assertEquals(Reading(142, 91, 79), vm.state.value.reading)
+        vm.selectPerson(Person.MOTHER)
+        vm.selectPerson(Person.FATHER)
+        assertEquals(Reading(142, 91, 77), vm.state.value.reading)
+    }
+
     @Test fun personWithoutHistoryGetsDefaults() = runTest {
         repo.recent.value = listOf(Measurement("mom", 128, 78, 66, start, TimeSlot.MORNING))
         val vm = vm(backgroundScope)
@@ -205,8 +267,7 @@ class EntryViewModelTest {
         override fun newId() = "new"
         override fun put(m: Measurement) = Unit
         override fun delete(id: String) = Unit
-        override fun observeAll() = MutableStateFlow(emptyList<Measurement>())
-        override fun observeRecent() = recent
+        override fun observeAll() = recent
         override suspend fun cachedBetween(from: Instant, to: Instant) = emptyList<Measurement>()
         override suspend fun awaitPendingWrites(timeoutMs: Long) = false
     }

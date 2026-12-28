@@ -1,8 +1,8 @@
 package app.bpdiary.mom
 
 import android.os.Bundle
-import android.util.Log
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
@@ -24,6 +24,7 @@ import app.bpdiary.mom.entry.EntryScreen
 import app.bpdiary.mom.entry.EntryViewModel
 import app.bpdiary.mom.entry.SavedScreen
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
@@ -40,13 +41,14 @@ class EntryPreviewActivity : ComponentActivity() {
                     Box(Modifier.fillMaxSize().safeDrawingPadding()) {
                         val scope = rememberCoroutineScope()
                         val vm = remember {
+                            val repo = PreviewRepository()
                             EntryViewModel(
-                                PreviewRepository, { Log.i("EntryPreview", "saved ${it.person} ${it.systolic}/${it.diastolic}") },
-                                { Log.i("EntryPreview", "removed $it") }, Clock.systemUTC(), ZoneId.systemDefault(), scope,
+                                repo, repo::put, repo::delete, Clock.systemUTC(), ZoneId.systemDefault(), scope,
                             )
                         }
                         val state by vm.state.collectAsState()
                         val saved = state.saved
+                        BackHandler(saved != null) { if (!state.busy) vm.backToEntry() }
                         if (saved == null) EntryScreen(state, vm, onOpenSettings = {}) else SavedScreen(saved, state, vm::undo)
                     }
                 }
@@ -55,17 +57,16 @@ class EntryPreviewActivity : ComponentActivity() {
     }
 }
 
-private object PreviewRepository : MeasurementRepository {
+private class PreviewRepository : MeasurementRepository {
     private val now = Instant.now()
     private val recent = MutableStateFlow(listOf(
         Measurement("dad", 142, 91, 77, now.minusSeconds(3_600), TimeSlot.MORNING, person = Person.FATHER),
         Measurement("mom", 128, 79, 66, now.minusSeconds(7_200), TimeSlot.MORNING),
     ))
     override fun newId() = UUID.randomUUID().toString()
-    override fun put(m: Measurement) = Unit
-    override fun delete(id: String) = Unit
+    override fun put(m: Measurement) = recent.update { listOf(m) + it }
+    override fun delete(id: String) = recent.update { list -> list.filterNot { it.id == id } }
     override fun observeAll() = recent
-    override fun observeRecent() = recent
     override suspend fun cachedBetween(from: Instant, to: Instant) = emptyList<Measurement>()
     override suspend fun awaitPendingWrites(timeoutMs: Long) = true
 }

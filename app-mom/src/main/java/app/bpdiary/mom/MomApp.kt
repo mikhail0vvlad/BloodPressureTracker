@@ -10,6 +10,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -32,8 +33,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import app.bpdiary.core.data.observeEntryHistory
 import app.bpdiary.core.model.Measurement
 import app.bpdiary.core.ui.BpTheme
+import app.bpdiary.core.update.UpdateBanner
 import app.bpdiary.mom.entry.EntryScreen
 import app.bpdiary.mom.entry.EntryViewModel
 import app.bpdiary.mom.entry.SavedScreen
@@ -43,7 +46,7 @@ import app.bpdiary.mom.setup.SetupScreen
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
@@ -82,29 +85,35 @@ internal fun MomApp(application: MomApplication, reminder: ReminderOpen?) {
     BpTheme(momColors) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             val glow = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
-            Box(
+            Column(
                 Modifier.fillMaxSize()
                     .background(Brush.verticalGradient(listOf(glow, Color.Transparent), endY = 900f))
                     .safeDrawingPadding(),
             ) {
-                val services = application.services
-                if (services == null) {
-                    Text("Для первого запуска нужна настройка Firebase.", Modifier.padding(24.dp))
-                } else {
-                    val setupDone by application.settings.setupDone.collectAsState(initial = null)
-                    val scope = rememberCoroutineScope()
-                    when (setupDone) {
-                        true -> MomEntry(application, services, reminder)
-                        false -> SetupScreen(services.auth) {
-                            scope.launch {
-                                application.settings.finishSetup()
-                                ReminderScheduler.scheduleAll(application)
-                            }
-                        }
-                        null -> Unit
-                    }
+                UpdateBanner("bpdiary-mom.apk")
+                Box(Modifier.weight(1f)) { MomContent(application, reminder) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MomContent(application: MomApplication, reminder: ReminderOpen?) {
+    val services = application.services
+    if (services == null) {
+        Text("Для первого запуска нужна настройка Firebase.", Modifier.padding(24.dp))
+    } else {
+        val setupDone by application.settings.setupDone.collectAsState(initial = null)
+        val scope = rememberCoroutineScope()
+        when (setupDone) {
+            true -> MomEntry(application, services, reminder)
+            false -> SetupScreen(services.auth) {
+                scope.launch {
+                    application.settings.finishSetup()
+                    ReminderScheduler.scheduleAll(application)
                 }
             }
+            null -> Unit
         }
     }
 }
@@ -115,14 +124,14 @@ private fun MomEntry(application: MomApplication, services: MomServices, reminde
     val scope = rememberCoroutineScope()
     val vm = remember(services) {
         val remote = services.auth.signedIn.flatMapLatest { signedIn ->
-            val recent = if (signedIn) services.repo.observeRecent() else flow {
-                emit(services.repo.cachedRecent())
+            val cached = flow { emit(services.repo.cachedAll()) }.catch { emit(emptyList()) }
+            if (signedIn) {
+                services.repo.observeEntryHistory().catch { emitAll(cached) }
+            } else {
+                cached
             }
-            recent.catch { emit(emptyList()) }
         }
-        val recent = combine(remote, services.outbox.loadedPending) { stored, pending ->
-            (pending + stored).distinctBy(Measurement::id)
-        }
+        val recent = services.outbox.withPending(remote)
         EntryViewModel(
             services.repo, services.outbox, services.outbox, Clock.systemUTC(), ZoneId.systemDefault(), scope,
             initialSlot = reminder?.slot,

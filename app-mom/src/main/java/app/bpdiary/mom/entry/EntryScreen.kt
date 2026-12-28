@@ -1,6 +1,9 @@
 package app.bpdiary.mom.entry
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.animateFloatAsState
@@ -39,19 +42,27 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.bpdiary.core.model.Person
 import app.bpdiary.core.model.Ranges
 import app.bpdiary.core.ui.Format
 import kotlinx.coroutines.withTimeoutOrNull
@@ -59,16 +70,12 @@ import kotlinx.coroutines.withTimeoutOrNull
 @Composable
 fun EntryScreen(state: EntryState, vm: EntryViewModel, onOpenSettings: () -> Unit) {
     val openSettings by rememberUpdatedState(onOpenSettings)
-    val wheelsScrolling = remember { mutableStateListOf(false, false, false) }
+    val wheelsScrolling = remember(state.person) { mutableStateListOf(false, false, false) }
     val haptics = LocalHapticFeedback.current
     val saveInteraction = remember { MutableInteractionSource() }
     val savePressed by saveInteraction.collectIsPressedAsState()
     val saveScale by animateFloatAsState(if (savePressed) 0.96f else 1f, label = "saveScale")
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.SpaceEvenly,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
+    EntryColumn {
         Column(
             Modifier.fillMaxWidth().pointerInput(vm) {
                 detectTapGestures(onPress = {
@@ -120,6 +127,7 @@ fun EntryScreen(state: EntryState, vm: EntryViewModel, onOpenSettings: () -> Uni
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
         PersonSwitch(
             selected = state.person,
             onSelect = vm::selectPerson,
@@ -127,20 +135,55 @@ fun EntryScreen(state: EntryState, vm: EntryViewModel, onOpenSettings: () -> Uni
             height = 76.dp,
             iconSize = 46.dp,
             fontSize = 28.sp,
-            modifier = Modifier.padding(top = 8.dp),
+            modifier = Modifier.padding(top = 8.dp).pointerInput(vm, state.busy, rtl) {
+                if (state.busy) return@pointerInput
+                // Обычный тап обрабатывает selectable. Здесь остаются край плашки и
+                // перетягивание между половинами. Прокрутка экрана отменяет жест.
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val up = waitForUpOrCancellation() ?: return@awaitEachGesture
+                    if (up.id != down.id || up.position.x !in 0f..size.width.toFloat() ||
+                        up.position.y !in 0f..size.height.toFloat()
+                    ) return@awaitEachGesture
+                    val right = up.position.x >= size.width / 2f
+                    val target = if (right != rtl) Person.FATHER else Person.MOTHER
+                    if (target != vm.state.value.person) {
+                        up.consume()
+                        vm.selectPerson(target)
+                        haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                    }
+                }
+            },
         )
-        Row(
-            Modifier.fillMaxWidth().padding(vertical = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            WheelPicker(Ranges.SYSTOLIC, state.reading.systolic, vm::setSystolic, "Верхнее", Modifier.weight(1f), unit = "мм рт. ст.") {
-                wheelsScrolling[0] = it
+        // Останавливаем инерцию при смене человека. До перерисовки старый
+        // барабан ещё может прислать последнее значение, его отбрасываем.
+        key(state.person) {
+            fun forPerson(update: (Int) -> Unit): (Int) -> Unit = { value ->
+                if (vm.state.value.person == state.person) update(value)
             }
-            WheelPicker(Ranges.DIASTOLIC, state.reading.diastolic, vm::setDiastolic, "Нижнее", Modifier.weight(1f), unit = "мм рт. ст.") {
-                wheelsScrolling[1] = it
-            }
-            WheelPicker(Ranges.PULSE, state.reading.pulse, vm::setPulse, "Пульс", Modifier.weight(1f), unit = "уд/мин") {
-                wheelsScrolling[2] = it
+
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                WheelPicker(
+                    Ranges.SYSTOLIC, state.reading.systolic, forPerson(vm::setSystolic),
+                    "Верхнее", Modifier.weight(1f), unit = "мм рт. ст.",
+                ) {
+                    wheelsScrolling[0] = it
+                }
+                WheelPicker(
+                    Ranges.DIASTOLIC, state.reading.diastolic, forPerson(vm::setDiastolic),
+                    "Нижнее", Modifier.weight(1f), unit = "мм рт. ст.",
+                ) {
+                    wheelsScrolling[1] = it
+                }
+                WheelPicker(
+                    Ranges.PULSE, state.reading.pulse, forPerson(vm::setPulse),
+                    "Пульс", Modifier.weight(1f), unit = "уд/мин",
+                ) {
+                    wheelsScrolling[2] = it
+                }
             }
         }
         if (state.localError) {
@@ -165,6 +208,28 @@ fun EntryScreen(state: EntryState, vm: EntryViewModel, onOpenSettings: () -> Uni
             Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(36.dp))
             Spacer(Modifier.width(12.dp))
             Text("Сохранить", fontSize = 30.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun EntryColumn(content: @Composable () -> Unit) {
+    // На небольшом экране лёгкое движение пальца не должно отменять нажатие.
+    // Меняем порог прокрутки только у внешней колонки, сами барабаны не трогаем.
+    val original = LocalViewConfiguration.current
+    val threshold = with(LocalDensity.current) { 16.dp.toPx() }
+    val scrolling = remember(original, threshold) {
+        object : ViewConfiguration by original {
+            override val touchSlop = maxOf(original.touchSlop, threshold)
+        }
+    }
+    CompositionLocalProvider(LocalViewConfiguration provides scrolling) {
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 20.dp),
+            verticalArrangement = Arrangement.SpaceEvenly,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            CompositionLocalProvider(LocalViewConfiguration provides original, content = content)
         }
     }
 }
