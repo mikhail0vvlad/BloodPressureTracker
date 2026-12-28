@@ -50,7 +50,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalViewConfiguration
@@ -140,8 +146,15 @@ fun EntryScreen(state: EntryState, vm: EntryViewModel, onOpenSettings: () -> Uni
                 // Обычный тап обрабатывает selectable. Здесь остаются край плашки и
                 // перетягивание между половинами. Прокрутка экрана отменяет жест.
                 awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    val up = waitForUpOrCancellation() ?: return@awaitEachGesture
+                    // До дочерних кнопок DOWN может забрать прокрутка, которая ещё не остановилась.
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    val stoppedScroll = down.isConsumed
+                    awaitPointerEvent(PointerEventPass.Final)
+                    val up = if (stoppedScroll) {
+                        awaitTapAfterScroll(down)
+                    } else {
+                        waitForUpOrCancellation()
+                    } ?: return@awaitEachGesture
                     if (up.id != down.id || up.position.x !in 0f..size.width.toFloat() ||
                         up.position.y !in 0f..size.height.toFloat()
                     ) return@awaitEachGesture
@@ -209,6 +222,20 @@ fun EntryScreen(state: EntryState, vm: EntryViewModel, onOpenSettings: () -> Uni
             Spacer(Modifier.width(12.dp))
             Text("Сохранить", fontSize = 30.sp, fontWeight = FontWeight.Bold)
         }
+    }
+}
+
+// При остановке инерции форма потребляет даже микросдвиг. Разрешаем только короткое
+// перемещение одного пальца в той же половине. Отменённое касание не выбирает человека.
+private suspend fun AwaitPointerEventScope.awaitTapAfterScroll(down: PointerInputChange): PointerInputChange? {
+    var displacement = Offset.Zero
+    val right = down.position.x >= size.width / 2f
+    while (true) {
+        val change = awaitPointerEvent().changes.singleOrNull() ?: return null
+        if (change.id != down.id || (change.position.x >= size.width / 2f) != right) return null
+        displacement += change.positionChangeIgnoreConsumed()
+        if (displacement.getDistance() > viewConfiguration.touchSlop) return null
+        if (!change.pressed) return change.takeIf { it.changedToUp() }
     }
 }
 
